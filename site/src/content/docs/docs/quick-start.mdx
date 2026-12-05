@@ -1,0 +1,53 @@
+---
+title: Quick start
+description: Open a simulator next to your work.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+<Steps>
+
+1. **Boot a simulator**
+
+   simpane shows simulators that are already running. Start one from Xcode, or:
+
+   ```sh
+   xcrun simctl boot "iPhone 17"
+   ```
+
+1. **Open it in a split**
+
+   From the Ghostty pane you are working in:
+
+   ```sh
+   simpane view --split right
+   ```
+
+   simpane opens a new split to the right and shows the simulator there. With one simulator booted it picks
+   that one; with several, name it:
+
+   ```sh
+   simpane view "iPhone 17" --split right
+   ```
+
+   The first time, macOS asks whether your terminal may control Ghostty. Allow it, or split the pane yourself
+   and run `simpane view` in it.
+
+1. **Use it**
+
+   Click to tap, drag to swipe, scroll with the trackpad. Drag up from the bottom edge of the screen to go
+   home. The buttons beside the phone do the rest. Press `⌃]` to quit.
+
+</Steps>
+
+## Working on a React Native app
+
+Pass your app's bundle identifier so that the log panel shows only your app and the notification and
+permission tools know what to act on:
+
+```sh
+simpane view --split right --app com.example.myapp
+```
+
+The **Reload** button in the side bar sends ⌘R, which reloads the JavaScript bundle. The developer menu is
+in **Tools** (`⌃T`).

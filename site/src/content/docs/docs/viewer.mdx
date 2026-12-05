@@ -1,0 +1,78 @@
+---
+title: The viewer
+description: The header, the side bar, touch, scrolling and zoom.
+---
+
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot src="/screenshots/hero.png" alt="The simpane viewer: a header bar, the phone, and the side bar" width={420} />
+
+## The header
+
+The bar across the top shows the simulator's name — click it, or press `⌃P`, to switch to another booted
+simulator — and its model and iOS version. On the right:
+
+- the stream's state: a green lamp and **LIVE** with the frame rate, a grey lamp and **IDLE** when nothing is
+  changing, or an amber lamp while connecting or waiting for the simulator to boot;
+- **VIEW ONLY** when input is off;
+- **● REC** and the elapsed time while recording. The header's bottom edge turns red as well.
+
+As the pane narrows, the header drops the quit hint, then the model, then the view-only tag; the simulator's
+name stays.
+
+Results such as "Screenshot saved to Desktop" appear for a moment over the top of the phone.
+
+## The side bar
+
+The buttons beside the phone, top to bottom:
+
+| Group | Button | Does | Key |
+| --- | --- | --- | --- |
+| Device | Home | The Home button | `⌃B` |
+| | Lock | The side button | `⌃L` |
+| | Reload | Send ⌘R (reloads a React Native app) | |
+| Capture | Shot | Save a screenshot to the Desktop | `⌃S` |
+| | Record | Start or stop a recording | `⌃R` |
+| View | Zoom in | Zoom in a step | |
+| | Fit / 150% | The zoom level. Click to switch between fit and actual size | |
+| | Zoom out | Zoom out a step | |
+| Tools | Tools | Open the tools panel | `⌃T` |
+| | Logs | Show or hide the log panel | `⌃O` |
+| | Control | Turn input on or off | |
+
+The **›** at the top folds the side bar into a small handle beside the phone, and the phone grows into the
+room. Click the handle to open it again. simpane remembers which you chose.
+
+Panels open as cards: Tools beside its button, the simulator list under the header. Click a row or use the
+arrow keys and Return; Esc or a click elsewhere closes them.
+
+In a pane too narrow for the side bar, the header shows **⋯** instead, which lists the same actions.
+`⌃G` (focus mode) hides the header and the side bar and gives the phone the whole pane.
+
+## Touch
+
+A click is a tap. Press and drag to swipe, scroll a list, or pull to refresh — the touch follows the pointer
+while the button is down. Release while moving to flick; stop, then release, and the content stays where it
+is.
+
+Drag up from the very bottom of the screen to go home or open the app switcher, as on a phone without a
+Home button.
+
+## Scrolling
+
+The trackpad and the scroll wheel scroll the view under the pointer. simpane turns a scroll into one
+continuous drag, because iOS has no scroll-wheel input of its own. Ghostty reports scrolling one text row at
+a time, so very small movements are rounded to rows.
+
+To change the speed, open **Tools** and choose **Scroll speed**, or start with `--scroll-gain`.
+
+## Zoom
+
+**Zoom in** and **Zoom out** step through 30% to 400%. Clicking the zoom level between them switches between
+fit and one simulator pixel per screen pixel. While zoomed in past the pane, scrolling moves the view around
+the phone and ⌥-scrolling scrolls the app.
+
+## View only
+
+`--read-only`, or the **Control** button, turns input off: clicks, scrolls and keys are ignored and the
+header shows **VIEW ONLY**. Use it to watch a simulator that something else is driving.

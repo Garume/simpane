@@ -1,0 +1,22 @@
+---
+/** A screenshot from public/screenshots, with the base path GitHub Pages needs. */
+interface Props {
+  src: string;
+  alt: string;
+  width?: number;
+}
+const { src, alt, width } = Astro.props;
+const url = import.meta.env.BASE_URL.replace(/\/$/, '') + src;
+---
+
+<img src={url} alt={alt} width={width} class="screenshot" />
+
+<style>
+  .screenshot {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.75rem;
+    background: #141518;
+  }
+</style>

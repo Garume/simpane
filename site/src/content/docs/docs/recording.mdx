@@ -1,0 +1,33 @@
+---
+title: Screenshots and recording
+description: Save what is on the simulator's screen.
+---
+
+## Screenshots
+
+Press `⌃S` or the **Shot** button. The screenshot is saved at the simulator's full resolution to your
+Desktop as `simpane <simulator> screenshot <date>.png` (or to the current directory if there is no
+Desktop).
+
+## Recording in the viewer
+
+Press `⌃R` or the **Record** button to start. The header shows **● REC** and the time, its bottom edge turns red,
+and the button turns into a red stop button that counts the time. Press it again to stop; the movie is saved to the Desktop as a `.mov`.
+
+## Recording from the command line
+
+`simpane record` records without opening the viewer:
+
+```sh
+simpane record --duration 30 --output demo.mp4
+simpane record "iPhone 17" --output demo.gif        # until Ctrl+C
+```
+
+| Extension | What you get |
+| --- | --- |
+| `.mov` | H.264 QuickTime movie, as recorded |
+| `.mp4` | The same video in an MPEG-4 file, not re-encoded |
+| `.gif` | An animated GIF, 12 frames a second, at most 480 pixels wide |
+
+Recording is done by Apple's `simctl io recordVideo`, which records at the simulator's full resolution and
+frame rate. While it runs, one extra `simctl` process is running; the viewer itself is not slowed down.

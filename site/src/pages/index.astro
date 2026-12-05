@@ -1,0 +1,947 @@
+---
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/500.css';
+import '@fontsource/ibm-plex-sans/600.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import { ArrowRight, Check, Copy, Feather, Gauge, Hand, Layers, MonitorSmartphone, MoonStar } from '@lucide/astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const at = (path: string) => base + path;
+const repoUrl = 'https://github.com/Garume/simpane';
+const install = 'git clone https://github.com/Garume/simpane && cd simpane && swift build -c release';
+
+const features = [
+  {
+    icon: Hand,
+    title: 'Touch that follows your finger',
+    body: 'Press, drag and release reach the simulator the moment they happen. Lists track the pointer, flicks keep their speed, and a scroll stops where you stop.',
+  },
+  {
+    icon: MoonStar,
+    title: 'Quiet when still',
+    body: 'Frames go out only when the screen changes. A still simulator costs about half a percent of one core, terminal included.',
+  },
+  {
+    icon: Feather,
+    title: 'One small process',
+    body: 'No daemons, no Python, no video encoding. simpane reads the framebuffer and talks to the simulator directly, in about 20 MB.',
+  },
+  {
+    icon: MonitorSmartphone,
+    title: 'Built for React Native',
+    body: 'Reload and the developer menu are one click away, logs open beside the phone, and recordings land on your Desktop.',
+  },
+  {
+    icon: Layers,
+    title: 'Sharp at any pane size',
+    body: "Each frame is scaled to the pane's real pixels and handed to Ghostty through shared memory, so the phone is crisp in a split or full screen.",
+  },
+  {
+    icon: Gauge,
+    title: 'Measures itself',
+    body: 'Press ⌃N to see where every millisecond goes between the simulator and the terminal. No guessing which stage is slow.',
+  },
+];
+
+const lanes = ['Ghostty', 'simpane', 'Simulator'];
+const steps = [
+  { lane: 'Ghostty', label: 'Click', detail: 'mouse report, in pixels', tone: 'yellow' },
+  { lane: 'simpane', label: 'Touch', detail: '< 0.1 ms to send', tone: 'amber' },
+  { lane: 'Simulator', label: 'Redraw', detail: 'the app renders', tone: 'magenta' },
+  { lane: 'simpane', label: 'Read + scale', detail: '1.6 ms median', tone: 'amber' },
+  { lane: 'Ghostty', label: 'Draw', detail: 'from shared memory', tone: 'yellow' },
+  { lane: 'simpane', label: 'Idle', detail: 'nothing until the next change', tone: 'green' },
+];
+
+const numbers = [
+  { value: '0.5%', label: 'CPU while the screen is still', note: 'simpane and Ghostty together' },
+  { value: '2.2 ms', label: 'screen change to draw command', note: 'median, of which 1.6 ms is scaling' },
+  { value: '< 0.1 ms', label: 'mouse report to touch', note: 'press, drag and release' },
+  { value: '~20 MB', label: 'memory', note: 'one process, nothing else running' },
+];
+
+const gallery = [
+  { src: '/screenshots/tools.png', title: 'Tools', crop: 'tall bottom', body: 'Reload, the developer menu, shake, a clean status bar, dark mode, text size and location.' },
+  { src: '/screenshots/frame.png', title: 'Frames', crop: 'tall', body: 'Twelve finishes after real iPhones. The phone previews each one as you move through the list.' },
+  { src: '/screenshots/logs.png', title: 'Logs', crop: 'wide', body: "The simulator's log stream beside the phone, filtered to your app with --app." },
+];
+
+const keys = [
+  ['⌃B', 'Home'],
+  ['⌃L', 'Lock'],
+  ['⌃S', 'Screenshot'],
+  ['⌃R', 'Record'],
+  ['⌃T', 'Tools'],
+  ['⌃O', 'Logs'],
+  ['⌃P', 'Switch simulator'],
+  ['⌃F', 'Frame colour'],
+  ['⌃G', 'Focus mode'],
+  ['⌃N', 'Timing'],
+  ['⌃Space', 'Simulator keyboard'],
+  ['⌃]', 'Quit'],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>simpane — the iOS Simulator in a Ghostty pane</title>
+    <meta name="description" content="Show the iOS Simulator inside Ghostty and use it with your mouse, trackpad and keyboard. One process, live touch, idle when nothing moves." />
+    <link rel="icon" href={at('/logo.svg')} type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap nav-row">
+        <a class="brand" href={at('/')}><img src={at('/logo.svg')} alt="" width="26" height="26" />simpane</a>
+        <nav class="nav-links">
+          <a href={at('/docs/')}>Docs</a>
+          <a href={repoUrl} aria-label="GitHub">
+            <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="cell-grid" aria-hidden="true"></div>
+        <div class="wrap hero-grid">
+          <div class="hero-text">
+            <p class="badge"><span class="dot green"></span> macOS · Xcode 26 · Ghostty</p>
+            <h1>The iOS Simulator,<br /><span class="gradient">right in your terminal.</span></h1>
+            <p class="lead">
+              simpane puts a live, touchable iPhone in a Ghostty pane, next to your editor and your agent. One small process, touches that follow your
+              finger, and nothing running while the screen is still.
+            </p>
+            <div class="actions">
+              <button type="button" class="copy" data-copy={install} aria-label="Copy the command">
+                <span class="prompt">$</span><span class="cmd">{install}</span><Copy class="icon-copy" size={16} /><Check class="icon-check" size={16} />
+              </button>
+              <div class="buttons">
+                <a class="button primary" href={at('/docs/installation/')}>Get started <ArrowRight size={16} /></a>
+                <a class="button" href={repoUrl}>View on GitHub</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="window-wrap">
+            <div class="window-glow" aria-hidden="true"></div>
+            <div class="window">
+              <div class="titlebar">
+                <span class="light" style="background:#ff5f57"></span><span class="light" style="background:#febc2e"></span><span class="light" style="background:#28c840"></span>
+                <span class="title">~/my-app</span>
+              </div>
+              <div class="panes">
+                <pre class="shell"><span class="c-green">$</span> npx expo start
+<span class="c-muted">Starting Metro Bundler</span>
+<span class="c-amber">›</span> Metro waiting on
+  exp://192.168.1.4
+
+<span class="c-amber">›</span> Press <span class="c-yellow">i</span> │ open iOS
+<span class="c-amber">›</span> Press <span class="c-yellow">r</span> │ reload app
+
+<span class="c-muted">iOS Bundled 412ms</span>
+<span class="c-muted">index.ts (1023 modules)</span>
+
+<span class="c-green">$</span> simpane view --split right
+<span class="c-amber">✓</span> iPhone 17 · iOS 26.5
+</pre>
+                <img src={at('/screenshots/hero.png')} alt="simpane showing an iPhone 17 simulator with its side bar of buttons" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap">
+          <h2 class="narrow">A phone that feels like it is in the pane, not behind it.</h2>
+          <div class="features">
+            {
+              features.map(({ icon: Icon, title, body }) => (
+                <div class="feature">
+                  <Icon size={24} class="accent" />
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="band tinted">
+        <div class="wrap split">
+          <div>
+            <h2>From a click to a frame</h2>
+            <p class="muted">
+              Ghostty, simpane and the simulator, and nothing in between. A screen change is noticed by a callback, read straight out of the simulator's
+              framebuffer, scaled with Accelerate and handed over in shared memory. Then simpane goes back to sleep.
+            </p>
+            <a class="more" href={at('/docs/how-it-works/')}>How it works <ArrowRight size={16} /></a>
+          </div>
+          <div class="timeline-box">
+            <div class="timeline">
+              {
+                lanes.map((lane) => (
+                  <>
+                    <div class="lane">{lane}</div>
+                    {steps.map((step) => (
+                      <div class="slot">
+                        <div class="rail" />
+                        {step.lane === lane && (
+                          <div class="step">
+                            <div class="step-label">
+                              <span class:list={['dot', step.tone]} />
+                              {step.label}
+                            </div>
+                            <div class="step-detail">{step.detail}</div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                ))
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap">
+          <h2>Measured, not promised</h2>
+          <div class="numbers">
+            {
+              numbers.map((n) => (
+                <div class="card">
+                  <div class="value">{n.value}</div>
+                  <div class="label">{n.label}</div>
+                  <div class="note">{n.note}</div>
+                </div>
+              ))
+            }
+          </div>
+          <p class="muted small">
+            MacBook Air (M5), Xcode 26.6, Ghostty 1.4, an iPhone 17 simulator. Scrolling Settings for 12 seconds costs about 29% of one core, simpane and
+            Ghostty together.
+          </p>
+        </div>
+      </section>
+
+      <section class="band tinted">
+        <div class="wrap">
+          <h2>Everything a click away</h2>
+          <p class="muted narrow">
+            The side bar keeps the buttons you reach for — home, screenshot, record, reload, zoom — large and labelled beside the phone. Everything also has
+            a key.
+          </p>
+          <div class="gallery">
+            {
+              gallery.map((item) => (
+                <figure class:list={[{ wide: item.crop === 'wide' }]}>
+                  <img src={at(item.src)} alt={item.title} class={item.crop} />
+                  <figcaption>
+                    <div class="fig-title">{item.title}</div>
+                    <div class="muted small">{item.body}</div>
+                  </figcaption>
+                </figure>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="band">
+        <div class="wrap split">
+          <div>
+            <h2>Hands stay on the keyboard</h2>
+            <p class="muted">
+              Type into the simulator as you would on a hardware keyboard. Japanese and other input methods, and anything you paste, go through the
+              simulator's pasteboard.
+            </p>
+            <a class="more" href={at('/docs/keyboard/')}>Keyboard and typing <ArrowRight size={16} /></a>
+          </div>
+          <div class="keys">
+            {
+              keys.map(([key, label]) => (
+                <div class="key">
+                  <kbd>{key}</kbd>
+                  <span>{label}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="band end">
+        <div class="wrap center">
+          <img src={at('/logo.svg')} alt="" width="72" height="72" />
+          <h2>Put the simulator where you work</h2>
+          <p class="muted">Build it with Swift, boot a simulator, and open it in a split.</p>
+          <button type="button" class="copy" data-copy="simpane view --split right" aria-label="Copy the command">
+            <span class="prompt">$</span><span class="cmd">simpane view --split right</span><Copy class="icon-copy" size={16} /><Check class="icon-check" size={16} />
+          </button>
+          <div class="buttons">
+            <a class="button primary" href={at('/docs/')}>Read the docs <ArrowRight size={16} /></a>
+            <a class="button" href={repoUrl}>GitHub</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap footer-row">
+        <span>simpane is MIT licensed. Not affiliated with Apple or Ghostty.</span>
+        <span>
+          Builds on <a href="https://github.com/EvanBacon/serve-sim">serve-sim</a>, <a href="https://github.com/facebook/idb">idb</a> and
+          <a href="https://github.com/govijr/terminal-phone">terminal-phone</a>.
+        </span>
+      </div>
+    </footer>
+
+    <script>
+      for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
+        button.addEventListener('click', () => {
+          void navigator.clipboard.writeText(button.dataset.copy ?? '');
+          button.classList.add('copied');
+          setTimeout(() => button.classList.remove('copied'), 1500);
+        });
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --bg: #0f1012;
+    --panel: #141518;
+    --surface: #1d1f23;
+    --selected: #24272c;
+    --border: #2b2e34;
+    --text: #eceae6;
+    --muted: #8f8d88;
+    --faint: #5f5e5a;
+    --amber: #ffb020;
+    --amber-soft: #f5c36b;
+    --green: #3ddc84;
+    --yellow: #ffd60a;
+    --magenta: #c792ea;
+    --sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html {
+    scrollbar-gutter: stable;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+  }
+  a {
+    color: inherit;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: clamp(1.9rem, 3.4vw, 2.4rem);
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  p {
+    margin: 0;
+  }
+</style>
+
+<style>
+  .wrap {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .small {
+    font-size: 0.875rem;
+  }
+  .narrow {
+    max-width: 42rem;
+  }
+  .accent {
+    color: var(--amber);
+  }
+
+  /* Nav */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--bg) 85%, transparent);
+    backdrop-filter: blur(10px);
+  }
+  .nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 3.5rem;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-weight: 600;
+    text-decoration: none;
+    letter-spacing: -0.01em;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+    font-size: 0.925rem;
+  }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    display: inline-flex;
+  }
+  .nav-links a:hover {
+    color: var(--text);
+  }
+
+  /* Hero */
+  .hero {
+    position: relative;
+    overflow: hidden;
+  }
+  .cell-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, var(--border) 55%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--border) 55%, transparent) 1px, transparent 1px);
+    background-size: 18px 38px;
+    mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%);
+  }
+  .hero-grid {
+    position: relative;
+    display: grid;
+    gap: 3rem;
+    padding-top: 4.5rem;
+    padding-bottom: 5rem;
+  }
+  @media (min-width: 64rem) {
+    .hero-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      align-items: center;
+    }
+  }
+  .hero-text {
+    min-width: 0;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--panel) 70%, transparent);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 999px;
+    display: inline-block;
+    flex: none;
+  }
+  .dot.green {
+    background: var(--green);
+  }
+  .dot.amber {
+    background: var(--amber);
+  }
+  .dot.yellow {
+    background: var(--yellow);
+  }
+  .dot.magenta {
+    background: var(--magenta);
+  }
+  h1 {
+    font-size: clamp(2.25rem, 5.5vw, 3.75rem);
+    font-weight: 600;
+    line-height: 1.08;
+  }
+  .gradient {
+    background: linear-gradient(to right, var(--amber), var(--amber-soft), var(--green));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .lead {
+    margin-top: 1.5rem;
+    max-width: 36rem;
+    font-size: 1.125rem;
+    color: var(--muted);
+  }
+  .actions {
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: flex-start;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: background 0.15s, opacity 0.15s;
+  }
+  .button:hover {
+    background: var(--selected);
+  }
+  .button.primary {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: var(--panel);
+  }
+  .button.primary:hover {
+    opacity: 0.9;
+  }
+  .copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--panel);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .copy:hover {
+    border-color: color-mix(in oklab, var(--amber) 60%, transparent);
+  }
+  .prompt {
+    color: var(--green);
+    user-select: none;
+  }
+  .cmd {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .copy :global(.icon-copy) {
+    color: var(--muted);
+    flex: none;
+  }
+  .copy :global(.icon-check) {
+    display: none;
+    color: var(--green);
+    flex: none;
+  }
+  .copy.copied :global(.icon-copy) {
+    display: none;
+  }
+  .copy.copied :global(.icon-check) {
+    display: inline;
+  }
+
+  /* The Ghostty-like window */
+  .window-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  .window-glow {
+    position: absolute;
+    inset: -1.5rem;
+    z-index: -1;
+    border-radius: 2rem;
+    background: linear-gradient(to bottom right, rgb(255 176 32 / 0.25), rgb(199 146 234 / 0.1), rgb(61 220 132 / 0.2));
+    filter: blur(40px);
+  }
+  .window {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--panel);
+    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.4);
+  }
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .light {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 999px;
+  }
+  .title {
+    margin-left: 0.75rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .panes {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+  }
+  .shell {
+    margin: 0;
+    overflow: hidden;
+    padding: 1rem;
+    border-right: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.75;
+    color: var(--text);
+    white-space: pre;
+  }
+  .panes img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--panel);
+  }
+  .c-green {
+    color: var(--green);
+  }
+  .c-muted {
+    color: var(--muted);
+  }
+  .c-amber {
+    color: var(--amber);
+  }
+  .c-yellow {
+    color: var(--yellow);
+  }
+
+  /* Sections */
+  .band {
+    border-top: 1px solid var(--border);
+    padding: 5rem 0;
+  }
+  .band.tinted {
+    background: color-mix(in oklab, var(--panel) 40%, transparent);
+  }
+  .band p.muted {
+    margin-top: 1rem;
+  }
+  .split {
+    display: grid;
+    gap: 2.5rem;
+  }
+  @media (min-width: 64rem) {
+    .split {
+      grid-template-columns: 0.8fr 1.2fr;
+      align-items: center;
+    }
+  }
+  .more {
+    margin-top: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-weight: 500;
+    color: var(--amber);
+    text-decoration: none;
+  }
+  .more:hover {
+    text-decoration: underline;
+  }
+
+  .features {
+    margin-top: 3rem;
+    display: grid;
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--border);
+  }
+  @media (min-width: 40rem) {
+    .features {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  @media (min-width: 64rem) {
+    .features {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  .feature {
+    background: var(--bg);
+    padding: 1.75rem;
+  }
+  .feature h3 {
+    margin-top: 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .feature p {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+
+  .timeline-box {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--bg);
+    padding: 1.5rem;
+  }
+  .timeline {
+    display: grid;
+    min-width: 560px;
+    grid-template-columns: 90px repeat(6, 1fr);
+    row-gap: 1rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+  }
+  .lane {
+    display: flex;
+    align-items: center;
+    color: var(--muted);
+  }
+  .slot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 3.5rem;
+    padding: 0 0.25rem;
+  }
+  .rail {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: var(--border);
+  }
+  .step {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    background: var(--panel);
+  }
+  .step-label {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .step-detail {
+    margin-top: 0.125rem;
+    font-size: 10px;
+    line-height: 1.25;
+    color: var(--muted);
+  }
+
+  .numbers {
+    margin-top: 2.5rem;
+    margin-bottom: 1.5rem;
+    display: grid;
+    gap: 1rem;
+  }
+  @media (min-width: 40rem) {
+    .numbers {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  @media (min-width: 64rem) {
+    .numbers {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--panel);
+    padding: 1.5rem;
+  }
+  .value {
+    font-family: var(--mono);
+    font-size: 1.875rem;
+    font-weight: 600;
+    color: var(--amber);
+  }
+  .label {
+    margin-top: 0.5rem;
+    font-weight: 500;
+  }
+  .note {
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+
+  .gallery {
+    margin-top: 2.5rem;
+    display: grid;
+    gap: 1.5rem;
+  }
+  @media (min-width: 64rem) {
+    .gallery {
+      grid-template-columns: repeat(4, 1fr);
+    }
+    .gallery .wide {
+      grid-column: span 2;
+    }
+  }
+  figure {
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--bg);
+  }
+  figure img {
+    display: block;
+    width: 100%;
+    object-fit: cover;
+    object-position: left top;
+    background: var(--panel);
+  }
+  figure img.tall {
+    aspect-ratio: 828 / 1000;
+  }
+  figure img.bottom {
+    object-position: bottom;
+  }
+  figure img.wide {
+    aspect-ratio: 1656 / 1000;
+  }
+  figcaption {
+    border-top: 1px solid var(--border);
+    padding: 1.25rem;
+  }
+  .fig-title {
+    font-weight: 600;
+  }
+  figcaption .muted {
+    margin-top: 0.25rem;
+  }
+
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+  @media (min-width: 40rem) {
+    .keys {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  .key {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--panel);
+  }
+  kbd {
+    min-width: 3rem;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    background: var(--bg);
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.875rem;
+  }
+  .key span {
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+
+  .end {
+    padding: 6rem 0;
+  }
+  .center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .center h2 {
+    margin-top: 1.5rem;
+  }
+  .center .copy {
+    margin-top: 2rem;
+  }
+  .center .buttons {
+    margin-top: 1.5rem;
+    justify-content: center;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .footer-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+  @media (min-width: 40rem) {
+    .footer-row {
+      flex-direction: row;
+      justify-content: space-between;
+    }
+  }
+</style>

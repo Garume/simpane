@@ -1,0 +1,56 @@
+---
+title: Troubleshooting
+description: When the screen stays black, input does nothing, or something looks wrong.
+---
+
+Start with `simpane doctor`. Each failed check below names its fix.
+
+## "No simulator is booted"
+
+simpane does not boot simulators. Start one with Xcode or `xcrun simctl boot NAME`, then run simpane again.
+
+## The screen says "Waiting for the simulator"
+
+The simulator is shutting down, rebooting or still starting. simpane reconnects by itself when it is booted
+again; input is rebuilt as well.
+
+## Clicks and keys do nothing
+
+- Check that the header does not say **VIEW ONLY**. Press the **Control** button to turn input on.
+- Run `simpane doctor`. If **Input transport** fails, your Xcode (27 or later) sends simulator input in a way
+  simpane does not support yet.
+
+## Letters turn into kana
+
+The simulator's own keyboard is set to Japanese. Press `⌃Space` to switch it to English. See
+[Keyboard and typing](../keyboard/).
+
+## --split does nothing or fails
+
+`--split` asks Ghostty, through Apple Events, to open a split. The first time, macOS asks whether your
+terminal may control Ghostty; if you declined, allow it in **System Settings → Privacy & Security →
+Automation**. You can always split the pane yourself and run `simpane view` in it.
+
+## The phone looks blurry or the wrong size
+
+simpane asks Ghostty for its cell size. If a font change leaves the layout wrong, resize the pane once and it
+lays itself out again. Switch to actual size by clicking the zoom level in the side bar to see the simulator's own
+pixels.
+
+## The terminal is left in a strange state
+
+simpane restores the terminal when it quits, and also when it crashes. If something is still off, run
+`reset`. Please [open an issue](https://github.com/Garume/simpane/issues) with what happened.
+
+## Finding where time goes
+
+Press `⌃N` for the timing panel, or start with `--stats` to log it every five seconds:
+
+| Line | Means |
+| --- | --- |
+| change → draw command | Screen change noticed to frame written to Ghostty |
+| scale and copy | The part of that spent scaling and copying |
+| terminal reply | Frame written to Ghostty's reply |
+| mouse → touch | Mouse report read to touch handed to the simulator |
+| touch → screen change | Touch sent to the simulator's next redraw — the simulator's own reaction time |
+| drawn / folded / torn | Frames drawn, changes folded into a later frame, frames re-read after a redraw mid-read |

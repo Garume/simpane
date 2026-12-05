@@ -1,0 +1,45 @@
+---
+title: Tools and logs
+description: Reload, the developer menu, the status bar, appearance, location and the log panel.
+---
+
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot src="/screenshots/tools.png" alt="The tools panel open beside the Tools button" width={420} />
+
+## Tools
+
+Press `⌃T` or the **Tools** button; the panel opens beside it. Click a row, or move with ↑ and ↓ and press
+Return. Esc closes it.
+
+| Tool | Does |
+| --- | --- |
+| Reload app | Sends ⌘R. In a React Native app this reloads the JavaScript. |
+| Developer menu | Sends ⌘D, which opens the React Native developer menu. |
+| Shake | Sends the shake gesture. |
+| Clean status bar | 9:41, full battery and full signal, for screenshots. Press again to restore. |
+| Dark mode | Switches the simulator between light and dark appearance. |
+| Larger text / Smaller text | Steps Dynamic Type up or down. |
+| Location | Cycles through Cupertino, New York, London, Tokyo and Bengaluru, then clears it. |
+| Scroll speed | ← and → change how far a scroll moves. Remembered between runs. |
+| Show logs | Opens the log panel. |
+
+With `--app BUNDLE_ID`, three more appear: **Test notification** (a push notification to your app),
+**Allow all permissions**, and **Reset permissions**.
+
+## Logs
+
+Press `⌃O` or the **Logs** button. In a wide pane the log panel opens to the right of the phone; in a narrow
+one, below it. Errors are red and debug lines are dimmed.
+
+<Screenshot src="/screenshots/logs.png" alt="The log panel open beside the phone" />
+
+Without `--app`, the panel shows every process on the simulator. With it, it shows your app's process and
+subsystem only.
+
+## Frame colour
+
+Press `⌃F` and move through the list; the phone previews each finish. Return keeps it,
+Esc goes back. The choice is remembered for each simulator. `--frame NAME` sets it from the command line.
+
+<Screenshot src="/screenshots/frame.png" alt="The frame colour picker with Cosmic Orange selected" width={420} />

@@ -1,0 +1,176 @@
+<p align="center">
+  <img src="docs/logo.svg" width="128" height="128" alt="simpane logo">
+</p>
+
+<h1 align="center">simpane</h1>
+
+<p align="center">
+  The iOS Simulator in a Ghostty pane — live, touchable, and idle when nothing moves.
+</p>
+
+<p align="center">
+  <a href="https://garume.github.io/simpane/">Documentation</a> · <a href="README.ja.md">日本語</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" width="420" alt="simpane showing an iPhone 17 simulator, with a column of buttons beside it">
+</p>
+
+---
+
+simpane shows a booted iOS Simulator inside your terminal and lets you use it with the mouse,
+trackpad and keyboard. It was made for React Native work: keep the app next to your editor and
+your agent, in the same window, without Simulator.app in the way.
+
+- **Direct.** One process reads the simulator's framebuffer and sends touches straight to it.
+  No helper daemons, no Python, no video encoding.
+- **Live touch.** Press, drag and release reach the simulator as they happen, so lists follow
+  your finger and flicks keep their speed.
+- **Quiet when still.** Frames are sent only when the screen changes. An idle simulator costs
+  close to nothing.
+- **Small.** About 20 MB of memory.
+
+## Requirements
+
+- macOS 14 or later on Apple silicon
+- Xcode 26 (CoreSimulator earlier than 1155.4). Xcode 27 changed how simulator input is sent and is
+  not supported yet; simpane shows the screen there but input may not work.
+- [Ghostty](https://ghostty.org) 1.3 or later. simpane draws with the kitty graphics protocol over
+  shared memory and reads pixel-precise mouse reports; other terminals are not supported.
+
+## Install
+
+```sh
+git clone https://github.com/Garume/simpane.git
+cd simpane
+swift build -c release
+cp .build/release/simpane ~/.local/bin/   # or anywhere on your PATH
+simpane doctor                            # checks Xcode, the terminal and a booted simulator
+```
+
+## Usage
+
+```sh
+simpane                          # the only booted simulator, or the one shown last
+simpane view "iPhone 17"         # by name or UDID
+simpane view "iPhone 17" --split right   # open in a new Ghostty split beside this pane
+simpane list                     # every simulator
+simpane record --duration 30 --output demo.mp4   # .mp4, .mov or .gif
+```
+
+simpane does not boot or create simulators; boot one first with Xcode, `xcrun simctl boot` or
+whatever manages your simulators.
+
+### In the viewer
+
+Click, drag and scroll on the phone. Drag up from the bottom edge to go home. With the phone
+zoomed in, scrolling moves the view and ⌥-scrolling scrolls the app.
+
+The side bar beside the phone has large buttons for Home, Lock, Reload (⌘R), Screenshot, Record,
+Zoom in and out (the level between them switches Fit and actual size), Tools, Logs and Control
+(input on or off). Its › button folds it to a small handle and gives the phone the room; the
+handle opens it again, and simpane remembers which you chose.
+
+The header shows the simulator — click its name to switch — and whether frames are flowing.
+Panels such as Tools open as cards beside their button, and results such as a saved screenshot
+appear for a moment over the top of the phone. In a pane too narrow for the side bar, the
+header's ⋯ button lists the same actions.
+
+| Key | Action |
+| --- | --- |
+| `⌃]` | Quit |
+| `⌃P` | Switch to another booted simulator |
+| `⌃B` / `⌃L` | Home / Lock |
+| `⌃S` / `⌃R` | Screenshot / start or stop recording (saved to the Desktop) |
+| `⌃T` | Tools: reload (⌘R), developer menu (⌘D), shake, clean status bar, dark mode, text size, location, scroll speed |
+| `⌃O` | Logs, beside or below the phone |
+| `⌃F` | Frame colour |
+| `⌃G` | Focus mode: hide the header and side bar |
+| `⌃N` | Timing: where the time goes between the simulator and the terminal |
+| `⌃Space` | Switch the simulator's keyboard (for example Japanese ↔ English) |
+
+### Typing
+
+Letters, digits and symbols are sent as key presses, like a hardware keyboard, using your Mac's
+keyboard layout (US or JIS). Anything a key cannot type — text committed by an input method,
+emoji, or a paste into the terminal — goes through the simulator's pasteboard and ⌘V. That takes
+about a tenth of a second and replaces the simulator's pasteboard.
+
+If the simulator's own keyboard is set to a language that converts keys (Japanese kana, for
+example), press `⌃Space` to switch it.
+
+### Options
+
+| Option | |
+| --- | --- |
+| `--split right\|left\|down\|up` | Open in a new Ghostty split |
+| `--read-only` | Show only; ignore clicks and keys |
+| `--focus` | Start in focus mode |
+| `--frame NAME` | Frame colour: graphite, black, silver, white, gold, orange, red, pink, yellow, green, blue, purple |
+| `--app BUNDLE_ID` | The app you are working on: filters the logs and enables its tools |
+| `--max-fps N` | Upper limit on frames per second (default 60) |
+| `--scroll-gain X` | Scroll speed (default 1; also in `⌃T`, where it is remembered) |
+| `--typing keys\|keys-us\|keys-jis\|paste` | How text is typed |
+| `--stats` | Log timing every 5 s to `~/Library/Logs/simpane/` |
+
+`simpane --help` lists them all.
+
+## How it works
+
+```
+Simulator framebuffer (IOSurface)
+   │  SimulatorKit "screen changed" callback
+   ▼
+render thread ── scale + convert (Accelerate) ──► shared memory ──► Ghostty (kitty graphics)
+                                                                       │
+Ghostty mouse reports (SGR, pixels) ──► input ──► Indigo HID ──► Simulator
+```
+
+- The screen is read in place from the simulator's framebuffer when SimulatorKit says it changed.
+  A late re-check catches the last frame of an animation, which the callback can announce early.
+- Each frame is scaled to the pane's real pixel size and handed to Ghostty through a fresh
+  shared-memory object. At most one frame is in flight; Ghostty's reply releases the next.
+- The device frame, the header, the side bar and any open panel are separate images, drawn
+  with CoreGraphics only when they change.
+- Mouse events become touches immediately. Scroll-wheel steps become one continuous drag. When the
+  finger comes to rest it is reported still a few times, because iOS otherwise flings the content
+  at the speed it had before stopping.
+
+simpane relies on Apple's private CoreSimulator and SimulatorKit frameworks. All of that code is in
+`Sources/SimBridge`, and `simpane doctor` reports whether this Xcode has what it needs. Expect an
+Xcode update to break it now and then.
+
+## Development
+
+```sh
+swift build                 # debug build
+swift test                  # unit tests; no simulator needed
+tools/e2e.sh                # end-to-end suites against a throwaway simulator
+cd site && npm install && npm run dev   # the documentation site
+```
+
+`tools/e2e.sh` creates a new iPhone simulator, runs the suites through a fake terminal that plays
+Ghostty's part (`tools/fake_terminal.py`), and deletes the simulator afterwards. The suites send
+real touches and keys, so never point them at a simulator you are using.
+
+| Module | Contents |
+| --- | --- |
+| `SimpaneCore` | Terminal input parsing, layout, the touch state machine, flow control, statistics. No simulator, no terminal; unit tested. |
+| `SimBridge` | The private-framework calls: screen capture, input, the device list. |
+| `simpane` | The render thread, the viewer and its UI, recording, logs, the commands. |
+| `CShim` | C APIs Swift cannot call directly (`shm_open`, work intervals). |
+
+`simpane bench` sends a fixed scroll gesture so that viewers can be compared under the same load.
+
+## Acknowledgements
+
+simpane builds on what these projects worked out; see [NOTICE.md](NOTICE.md) for what was adapted
+from each and their licences.
+
+- [terminal-phone](https://github.com/govijr/terminal-phone) — the viewer's look, layout and keys
+- [serve-sim](https://github.com/EvanBacon/serve-sim) — framebuffer access and HID injection
+- [idb](https://github.com/facebook/idb) — the original map of the simulator's private interfaces
+
+## License
+
+[MIT](LICENSE)

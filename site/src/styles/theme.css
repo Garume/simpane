@@ -1,0 +1,41 @@
+/* Graphite and amber, the palette simpane draws its UI in. */
+:root {
+  --sl-font: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --sl-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root,
+::backdrop {
+  --sl-color-accent-low: #3a2a0a;
+  --sl-color-accent: #ffb020;
+  --sl-color-accent-high: #ffd98f;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #eceae6;
+  --sl-color-gray-2: #c9c7c2;
+  --sl-color-gray-3: #8f8d88;
+  --sl-color-gray-4: #5f5e5a;
+  --sl-color-gray-5: #2b2e34;
+  --sl-color-gray-6: #1d1f23;
+  --sl-color-black: #0f1012;
+}
+
+:root[data-theme='light'],
+[data-theme='light'] ::backdrop {
+  --sl-color-accent-low: #fbe6c2;
+  --sl-color-accent: #b86e00;
+  --sl-color-accent-high: #5c3700;
+  --sl-color-white: #1c1c1e;
+  --sl-color-gray-1: #2a2a2c;
+  --sl-color-gray-2: #3f3e3c;
+  --sl-color-gray-3: #6b6966;
+  --sl-color-gray-4: #95928d;
+  --sl-color-gray-5: #d9d6d0;
+  --sl-color-gray-6: #ebe8e3;
+  --sl-color-gray-7: #f2f0ec;
+  --sl-color-black: #f7f6f3;
+}
+
+/* The amber accent is light; keep text on it dark. */
+:root[data-theme='dark'] {
+  --sl-color-text-invert: #141518;
+}

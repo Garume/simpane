@@ -1,0 +1,50 @@
+---
+title: Keyboard and typing
+description: Shortcuts, typing into the simulator, and Japanese input.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| `⌃]` | Quit |
+| `⌃P` | Switch to another booted simulator |
+| `⌃B` | Home |
+| `⌃L` | Lock |
+| `⌃S` | Screenshot |
+| `⌃R` | Start or stop recording |
+| `⌃T` | Tools |
+| `⌃O` | Logs |
+| `⌃F` | Frame colour |
+| `⌃G` | Focus mode |
+| `⌃N` | Timing panel |
+| `⌃Space` | Switch the simulator's keyboard |
+
+Every other key goes to the simulator.
+
+## Typing
+
+Letters, digits, symbols, Return, Tab, Backspace and the arrow keys are sent as key presses, as from a
+hardware keyboard. They are instant. simpane maps symbols using your Mac's keyboard layout, US or JIS; force
+one with `--typing keys-us` or `--typing keys-jis`.
+
+Anything a key cannot type goes through the simulator's pasteboard: text committed by an input method,
+emoji, and anything you paste into the terminal. simpane copies it into the simulator and presses ⌘V. That
+takes about a tenth of a second and replaces whatever was on the simulator's pasteboard.
+
+<Aside title="Why not paste everything?">
+  iOS adds spaces around pasted words. Pasting "ab" and then "XY" gives "ab XY", so ordinary typing has to be
+  key presses. `--typing paste` sends everything by paste anyway, which suits long strings.
+</Aside>
+
+## Japanese and other input methods
+
+Two keyboards are involved: the Mac's and the simulator's.
+
+- **The Mac's input method** works as usual. Type Japanese in Ghostty, commit it, and the committed text is
+  pasted into the simulator.
+- **The simulator's keyboard** also converts keys. If it is set to Japanese kana, the key `a` becomes `あ`.
+  Press `⌃Space` to switch it to English and back. (simpane sends Caps Lock, which is how the simulator
+  switches keyboards.)

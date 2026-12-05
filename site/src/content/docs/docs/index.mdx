@@ -1,0 +1,36 @@
+---
+title: Introduction
+description: The iOS Simulator in a Ghostty pane — live, touchable, and idle when nothing moves.
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Screenshot from '../../../components/Screenshot.astro';
+
+simpane shows a booted iOS Simulator inside [Ghostty](https://ghostty.org) and lets you use it with the
+mouse, trackpad and keyboard. It was made for React Native work: keep the app beside your editor and your
+coding agent, in the same window, without Simulator.app floating over everything.
+
+<Screenshot src="/screenshots/hero.png" alt="simpane showing an iPhone 17 simulator, with a column of buttons to its right" width={420} />
+
+## What makes it different
+
+- **One process.** simpane reads the simulator's framebuffer directly and sends touches straight to it.
+  There is no helper daemon, no Python bridge and no video encoding.
+- **Live touch.** A press, a drag and a release are sent the moment they happen, so lists follow the
+  pointer and flicks keep their speed.
+- **Idle when still.** A frame is sent only when the simulator's screen changes. A still simulator costs
+  about half a percent of one core, Ghostty included.
+- **Sharp.** Each frame is scaled to the pane's real pixel size and passed to Ghostty through shared memory.
+
+## What it does not do
+
+simpane is a viewer. It does not create, boot or shut down simulators, install apps, or drive the
+simulator for automated tests. Use Xcode, `xcrun simctl`, or a tool of your choice for those, and point
+simpane at the simulator you want to see.
+
+<CardGrid>
+  <LinkCard title="Installation" href="installation/" description="Build simpane and check that your setup can run it." />
+  <LinkCard title="Quick start" href="quick-start/" description="Open a simulator in a split in a minute." />
+  <LinkCard title="The viewer" href="viewer/" description="The header, the side bar, touch, scrolling and zoom." />
+  <LinkCard title="How it works" href="how-it-works/" description="The path from a screen change to a frame in Ghostty." />
+</CardGrid>

@@ -1,0 +1,15 @@
+---
+// Starlight's theme script, but dark unless the reader has chosen otherwise.
+---
+
+<script is:inline>
+  (() => {
+    let theme = 'dark';
+    try {
+      // The theme picker reads this too, so it shows "Dark" rather than "Auto" on a first visit.
+      theme = localStorage.getItem('starlight-theme') || 'dark';
+      localStorage.setItem('starlight-theme', theme);
+    } catch {}
+    document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  })();
+</script>

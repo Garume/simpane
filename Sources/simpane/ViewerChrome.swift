@@ -1,0 +1,304 @@
+import Foundation
+import SimBridge
+import SimpaneCore
+
+// The header, the side bar and the panels. The list panels and the log tail started from terminal-phone's
+// PhoneViewer (MIT, © 2026 Govijr). See NOTICE.md.
+
+extension Viewer {
+    func drawChrome() {
+        chromeDirty = false; chromeDeadline = nil
+        guard ready, let v = viewport else { return }
+        let now = uptime(), frames = renderer?.framesDrawn ?? 0
+        var deadlines: [Double] = []
+        if now - fpsSample.at >= 1 {
+            fps = Double(frames - fpsSample.frames) / (now - fpsSample.at)
+            fpsSample = (frames, now)
+            // Frames stopped: the next one should wake us again.
+            if fps == 0 { frameFlagLower() }
+            if showStats { sampleUsage() }
+        }
+        if fps > 0 || frames != fpsSample.frames || showStats || recording != nil { deadlines.append(fpsSample.at + 1) }
+        logFlag.lower()
+        let spin = Theme.spinner[Int(now * 12) % Theme.spinner.count]
+        let cols = columns
+        var output = ""
+        hits = []
+        let hover = hovered()
+
+        // Header: one bar across the top, drawn as an image over the first two rows.
+        if !focus {
+            var bar = HeaderBar(width: cols * v.cellWidth, height: 2 * v.cellHeight, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
+            bar.device = device.name
+            bar.detail = "\(device.deviceType) · \(device.runtime)"
+            bar.viewOnly = readOnly
+            bar.menuOpen = menu != nil
+            bar.more = sidebarGeometry == nil
+            bar.moreOpen = moreIndex != nil
+            if let recording {
+                let elapsed = Date().timeIntervalSince(recording.started), seconds = Int(elapsed)
+                bar.recording = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                deadlines.append(now + 1 - elapsed.truncatingRemainder(dividingBy: 1))
+            }
+            switch link {
+            case .connecting(let text), .waiting(let text): bar.lamp = .busy; bar.state = text
+            case .live:
+                if fps >= 0.5 { bar.lamp = .live; bar.state = "LIVE"; bar.stateNumber = "\(Int(fps.rounded())) fps" }
+                else { bar.lamp = .idle; bar.state = "IDLE" }
+            }
+            bar.hovered = hover.header
+            if bar != drawnHeader {
+                let palette = Theme.palette
+                uploader.show(id: Self.headerImageID, z: -1_073_741_826, column: 1, row: 1, width: bar.width, height: bar.height) {
+                    HeaderArtist.draw(bar, palette: palette, into: $0)
+                }
+                drawnHeader = bar
+                exportLayoutForTests()
+            }
+        } else if drawnHeader != nil {
+            uploader.remove(id: Self.headerImageID); drawnHeader = nil
+        }
+
+        // Status text on the black screen until video arrives.
+        let screenCells = v.screenCells
+        let splashRow = screenCells.row + screenCells.rows / 2 - 1
+        if frames == 0 || link != .live {
+            let message: String
+            switch link {
+            case .connecting(let text), .waiting(let text): message = text
+            case .live: message = "Waiting for the first frame"
+            }
+            deadlines.append(now + 0.08)
+            let lines: [[Span]] = [[Span(spin, Theme.accent)], [Span(message, Theme.text)], [Span(device.name, Theme.faint)]]
+            if screenCells.columns > 4 {
+                for (offset, line) in lines.enumerated() {
+                    let fittedLine = line.truncated(screenCells.columns)
+                    let pad = max(0, (screenCells.columns - fittedLine.width) / 2)
+                    output += Box.line(column: screenCells.column, row: splashRow + offset, width: screenCells.columns, [Span(String(repeating: " ", count: pad))] + fittedLine)
+                }
+            }
+            firstFrameShown = false
+        } else if !firstFrameShown {
+            firstFrameShown = true
+            if screenCells.columns > 4 {
+                for offset in 0..<3 { output += Box.line(column: screenCells.column, row: splashRow + offset, width: screenCells.columns, []) }
+            }
+        }
+
+        // The side bar: large buttons beside the phone.
+        if let geometry = sidebarGeometry {
+            var bar = geometry
+            bar.buttons = sidebarButtons(now: now, deadlines: &deadlines)
+            bar.hovered = hover.sidebar
+            if bar != drawnSidebar {
+                let palette = Theme.palette
+                uploader.show(id: Self.sidebarImageID, z: -1_073_741_826, column: bar.column, row: bar.row, width: bar.width, height: bar.height) {
+                    SidebarArtist.draw(bar, palette: palette, into: $0)
+                }
+                drawnSidebar = bar
+                exportLayoutForTests()
+            }
+        } else if drawnSidebar != nil {
+            uploader.remove(id: Self.sidebarImageID); drawnSidebar = nil
+        }
+
+        if let panel = logPanel { output += drawLogs(panel) }
+
+        // The open panel, as a card beside its button or under the header.
+        if var card = currentCard(viewport: v) {
+            card.hovered = hover.card
+            if card != drawnCard {
+                let palette = Theme.palette
+                uploader.show(id: Self.cardImageID, z: -1_000_000, column: card.column, row: card.row, width: card.width, height: card.height) {
+                    CardArtist.draw(card, palette: palette, into: $0)
+                }
+                drawnCard = card
+                exportLayoutForTests()
+            }
+        } else if drawnCard != nil {
+            uploader.remove(id: Self.cardImageID); drawnCard = nil; exportLayoutForTests()
+        }
+
+        // The latest action's result, over the top of the screen for a moment.
+        if let latest = currentToast(now: now, deadlines: &deadlines) {
+            let screen = v.screenRect
+            let rect = CGRect(x: (v.column - 1) * v.cellWidth + screen.x, y: (v.row - 1) * v.cellHeight + screen.y, width: screen.width, height: screen.height)
+            let toast = Toast(text: latest.text, ok: latest.ok).placed(screen: rect, gridWidth: cols * v.cellWidth, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
+            if toast != drawnToast {
+                let palette = Theme.palette
+                uploader.show(id: Self.toastImageID, z: -999_999, column: toast.column, row: toast.row, width: toast.width, height: toast.height) {
+                    Toast.draw(toast, palette: palette, into: $0)
+                }
+                drawnToast = toast
+                exportLayoutForTests()
+            }
+        } else if drawnToast != nil {
+            uploader.remove(id: Self.toastImageID); drawnToast = nil; exportLayoutForTests()
+        }
+
+        chromeDeadline = deadlines.min()
+        guard output != previousChrome else { return }
+        previousChrome = output
+        writer.write(output)
+    }
+
+    /// The latest action's result, while it is fresh.
+    private func currentToast(now: Double, deadlines: inout [Double]) -> (text: String, ok: Bool)? {
+        guard let last = activity.last, now - last.at < (last.ok ? 2.5 : 6) else { return nil }
+        deadlines.append(last.at + (last.ok ? 2.5 : 6))
+        return (last.text, last.ok)
+    }
+
+    /// For the end-to-end tests: what the header says, and where each side bar button is in grid pixels,
+    /// written to $SIMPANE_TEST_LAYOUT.
+    private func exportLayoutForTests() {
+        guard let path = ProcessInfo.processInfo.environment["SIMPANE_TEST_LAYOUT"] else { return }
+        var buttons: [[String: Any]] = []
+        if let bar = drawnSidebar {
+            for (rect, part) in bar.layout() {
+                let label: String
+                switch part {
+                case .toggle: label = bar.collapsed ? "Show side bar" : "Hide side bar"
+                case .button(let i), .readout(let i): label = bar.buttons[i].label
+                case .heading: continue
+                }
+                buttons.append(["label": label, "x": Int(rect.midX) + (bar.column - 1) * bar.cellWidth, "y": Int(rect.midY) + (bar.row - 1) * bar.cellHeight])
+            }
+        }
+        if let bar = drawnHeader {
+            for (rect, part) in bar.layout() where part == .device {
+                buttons.append(["label": "Simulator menu", "x": Int(rect.midX), "y": Int(rect.midY)])
+            }
+        }
+        if let bar = drawnHeader {
+            for (rect, part) in bar.layout() where part == .more {
+                buttons.append(["label": "More", "x": Int(rect.midX), "y": Int(rect.midY)])
+            }
+        }
+        if let card = drawnCard {
+            for (rect, index) in card.rowRects() {
+                buttons.append(["label": "row:" + card.rows[index].title, "x": Int(rect.midX) + (card.column - 1) * card.cellWidth, "y": Int(rect.midY) + (card.row - 1) * card.cellHeight])
+            }
+        }
+        let layout: [String: Any] = ["buttons": buttons, "header": drawnHeader?.words ?? "", "card": drawnCard?.words ?? "", "toast": drawnToast?.text ?? ""]
+        if let data = try? JSONSerialization.data(withJSONObject: layout) { try? data.write(to: URL(fileURLWithPath: path)) }
+    }
+
+    /// The side bar's buttons as they should look now.
+    private func sidebarButtons(now: Double, deadlines: inout [Double]) -> [Sidebar.Button] {
+        func pressed(_ action: Action) -> Bool {
+            guard let flash, flash.action == action, now - flash.at < 0.18 else { return false }
+            deadlines.append(flash.at + 0.18)
+            return true
+        }
+        return Sidebar.actions.map { action in
+            var button: Sidebar.Button
+            switch action {
+            case .home: button = .init(action: action, symbol: "house", label: "Home", dimmed: readOnly)
+            case .lock: button = .init(action: action, symbol: "lock", label: "Lock", dimmed: readOnly)
+            case .reload: button = .init(action: action, symbol: "arrow.clockwise", label: "Reload", dimmed: readOnly)
+            case .screenshot: button = .init(action: action, symbol: "camera", label: "Shot")
+            case .record:
+                if let recording {
+                    let seconds = Int(Date().timeIntervalSince(recording.started))
+                    button = .init(action: action, symbol: "stop.fill", label: String(format: "%d:%02d", seconds / 60, seconds % 60), tint: .red, active: true)
+                } else { button = .init(action: action, symbol: "record.circle", label: "Record") }
+            case .zoomIn: button = .init(action: action, symbol: "plus.magnifyingglass", label: "Zoom in")
+            case .zoomToggle: button = .init(action: action, symbol: "", label: abs(zoom - 1) < 0.01 ? "Fit" : "\(Int((zoom * 100).rounded()))%")
+            case .zoomOut: button = .init(action: action, symbol: "minus.magnifyingglass", label: "Zoom out")
+            case .tools: button = .init(action: action, symbol: tools != nil ? "wrench.and.screwdriver.fill" : "wrench.and.screwdriver", label: "Tools", tint: tools != nil ? .accent : .normal, active: tools != nil)
+            case .logs: button = .init(action: action, symbol: "text.alignleft", label: "Logs", tint: logTail != nil ? .accent : .normal, active: logTail != nil)
+            case .control:
+                button = readOnly ? .init(action: action, symbol: "hand.raised.slash", label: "View only", tint: .accent)
+                                  : .init(action: action, symbol: "hand.tap", label: "Control")
+            default: button = .init(action: action, symbol: "questionmark", label: "")
+            }
+            button.pressed = pressed(action)
+            return button
+        }
+    }
+
+    /// The open panel as a card, or nil.
+    private func currentCard(viewport v: Viewport) -> Card? {
+        let keys: (String, String) -> (String, String) = { ($0, $1) }
+        let card: Card, anchor: Card.Anchor
+        // Under a header item, beside a side bar button, or under the header's right end.
+        func headerAnchor(_ part: HeaderBar.Part) -> Card.Anchor {
+            if let rect = drawnHeader?.layout().first(where: { $0.part == part })?.rect {
+                return part == .more ? .belowRight(right: Int(rect.maxX)) : .below(x: Int(rect.minX))
+            }
+            return .below(x: v.cellWidth)
+        }
+        func sidebarAnchor(_ action: Action) -> Card.Anchor {
+            if let bar = drawnSidebar, !bar.collapsed,
+               let (rect, _) = bar.layout().first(where: { if case .button(let i) = $0.part { return bar.buttons[i].action == action }; return false }) {
+                return .beside(barX: (bar.column - 1) * bar.cellWidth + Int(bar.panel.minX), buttonY: (bar.row - 1) * bar.cellHeight + Int(rect.midY))
+            }
+            return .belowRight(right: (columns - 1) * v.cellWidth)
+        }
+        if let index = moreIndex {
+            card = Card(title: "Actions", rows: moreActions().map { Card.Row(title: $0.name, detail: $0.detail, action: $0.action) }, selected: index,
+                        hint: [keys("↑↓", "choose"), keys("⏎", "run"), keys("esc", "close")])
+            anchor = headerAnchor(.more)
+        } else if let items = menu {
+            let rows = items.isEmpty ? [Card.Row(title: "Loading…", enabled: false)]
+                : items.map { Card.Row(title: $0.name, detail: "\($0.deviceType) · \($0.runtime)", checked: $0.udid == device.udid, live: true, action: .select($0.udid)) }
+            card = Card(title: "Booted simulators", rows: rows, selected: items.isEmpty ? nil : menuIndex,
+                        hint: [keys("↑↓", "choose"), keys("⏎", "open"), keys("esc", "close")])
+            anchor = headerAnchor(.device)
+        } else if let picker {
+            card = Card(title: "Frame", rows: FrameFinish.allCases.map { Card.Row(title: $0.displayName, swatch: $0.band, checked: $0 == picker.original, action: .pickFrame($0)) },
+                        selected: picker.index, hint: [keys("↑↓", "try"), keys("⏎", "keep"), keys("esc", "undo")])
+            anchor = headerAnchor(.device)
+        } else if let tools {
+            card = Card(title: "Simulator tools", rows: toolList().map { Card.Row(title: $0.name, detail: $0.detail, enabled: $0.enabled, action: .tool($0.tool)) },
+                        selected: tools, hint: [keys("↑↓", "choose"), keys("⏎", "apply"), keys("esc", "close")])
+            anchor = sidebarAnchor(.tools)
+        } else if showStats {
+            let m = metrics.snapshot(), counters = source?.snapshotCounters(), memory = Double(processUsage().memory) / 1_048_576
+            let lines: [(String, String)] = [
+                ("Change → draw command", m.changeToCommand.summary),
+                ("Scale and copy", m.convert.summary),
+                ("Terminal reply", m.ack.summary),
+                ("Mouse → touch", m.inputToTouch.summary),
+                ("Touch → screen change", m.touchToChange.summary),
+                ("Callbacks / changes", "\(counters?.notified ?? 0) / \(m.changed)"),
+                ("Drawn / folded / torn", "\(m.drawn) / \(m.coalesced) / \(m.torn)"),
+                ("Reply timeouts", "\(m.ackTimeouts)"),
+                ("simpane CPU / memory", String(format: "%.1f %% / %.0f MB", cpuPercent, memory)),
+            ]
+            card = Card(title: "Timing", rows: lines.map { Card.Row(title: $0.0, detail: $0.1) }, selected: nil,
+                        hint: [keys("", "median / 99 %"), keys("⌃N", "close")], digits: true)
+            anchor = .belowRight(right: (columns - 1) * v.cellWidth)
+        } else {
+            return nil
+        }
+        return card.placed(anchor: anchor, gridWidth: columns * v.cellWidth, gridHeight: rows * v.cellHeight, top: focus ? 0 : 2 * v.cellHeight,
+                           cellWidth: v.cellWidth, cellHeight: v.cellHeight)
+    }
+
+    private func drawLogs(_ panel: (column: Int, row: Int, columns: Int, rows: Int)) -> String {
+        guard panel.columns >= 12, panel.rows >= 3 else { return "" }
+        let snapshot = logTail?.snapshot ?? (lines: [], version: 0, ended: nil)
+        let width = panel.columns, inner = width - 4
+        var output = ""
+        let close = " ⌃O close "
+        let title = [Span("╭─ ", Theme.border), Span("Logs", Theme.bold + Theme.accent), Span(" · " + logTitle + " ", Theme.muted)].truncated(width - close.count - 2)
+        output += Box.line(column: panel.column, row: panel.row, width: width,
+                           title + [Span(String(repeating: "─", count: max(0, width - title.width - close.count - 1)), Theme.border), Span(close, Theme.faint), Span("╮", Theme.border)])
+        hits.insert(Hit(row: panel.row, columns: panel.column...(panel.column + width - 1), action: .logs), at: 0)
+        let room = panel.rows - 2
+        var lines: [[Span]] = snapshot.lines.suffix(room).map { line in
+            let style = line.level.map { "EF".contains($0) ? Theme.red : "D".contains($0) ? Theme.faint : Theme.text } ?? Theme.text
+            return (line.time.isEmpty ? [] : [Span(String(line.time.suffix(12)) + " ", Theme.faint)]) + [Span(line.text, style)]
+        }
+        if lines.isEmpty { lines = [[Span(snapshot.ended.map { $0.isEmpty ? "Stopped" : $0 } ?? "Waiting for log messages…", Theme.faint)]] }
+        for offset in 0..<room {
+            let content = offset < lines.count ? lines[offset].truncated(inner) : []
+            output += Box.line(column: panel.column, row: panel.row + 1 + offset, width: width,
+                               [Span("│ ", Theme.border)] + content + [Span(String(repeating: " ", count: max(0, inner - content.width)) + " │", Theme.border)])
+        }
+        output += Box.line(column: panel.column, row: panel.row + panel.rows - 1, width: width, [Span("╰" + String(repeating: "─", count: max(0, width - 2)) + "╯", Theme.border)])
+        return output
+    }
+}

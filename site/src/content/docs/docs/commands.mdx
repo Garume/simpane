@@ -1,0 +1,75 @@
+---
+title: Commands
+description: Every command and option.
+---
+
+## Choosing a simulator
+
+Commands that take `SIMULATOR` accept its name or UDID. Without one, simpane uses the only booted simulator,
+or, if several are booted, the one it showed last. `simpane list` shows them all.
+
+## simpane view
+
+```sh
+simpane [view] [SIMULATOR] [options]
+```
+
+Shows a booted simulator and lets you use it. `view` is the default command.
+
+| Option | |
+| --- | --- |
+| `--split right\|left\|down\|up` | Open in a new Ghostty split beside the current pane |
+| `--read-only` | Show only; ignore clicks and keys |
+| `--focus` | Start without the header and side bar (`⌃G` toggles) |
+| `--frame NAME` | Frame colour: graphite, black, silver, white, gold, orange, red, pink, yellow, green, blue, purple |
+| `--app BUNDLE_ID` | Your app: filters the logs and enables the notification and permission tools |
+| `--max-fps N` | Upper limit on frames per second, default 60 |
+| `--scroll-gain X` | Scroll speed, default 1 (also in Tools, where it is remembered) |
+| `--typing keys\|keys-us\|keys-jis\|paste` | How text is typed; see [Keyboard and typing](../keyboard/) |
+| `--no-color-convert` | Pass wide-gamut colours through unconverted |
+| `--stats` | Write timing every 5 seconds to `~/Library/Logs/simpane/` |
+
+## simpane list
+
+Lists every simulator, booted ones first.
+
+```text
+● iPhone 17       94B8812D-…  iPhone 17 · iOS 26.5 · Booted
+○ iPhone 16e      D517D46C-…  iPhone 16e · iOS 26.5 · Shutdown
+```
+
+## simpane record
+
+```sh
+simpane record [SIMULATOR] --output FILE [--duration SECONDS]
+```
+
+Records the screen to `.mp4`, `.mov` or `.gif`. Without `--duration` it records until Ctrl+C. See
+[Screenshots and recording](../recording/).
+
+## simpane doctor
+
+```sh
+simpane doctor [SIMULATOR]
+```
+
+Checks that this Xcode has the private interfaces simpane needs, that the terminal is Ghostty, and that it can
+read the screen of and send input to a booted simulator. Exits with status 1 if anything is missing.
+
+## simpane bench
+
+```sh
+simpane bench [SIMULATOR] [--seconds N]
+```
+
+Scrolls the simulator up and down along a fixed path for N seconds (default 10) and reports how often the
+screen changed and how soon after a touch. Run it while a viewer is open to compare viewers, or settings,
+under the same load.
+
+## Files
+
+| Path | |
+| --- | --- |
+| `~/Library/Application Support/simpane/config.json` | Frame colours, scroll speed, the last simulator |
+| `~/Library/Logs/simpane/<UDID>.log` | Timing written with `--stats` |
+| `~/Desktop/simpane …` | Screenshots and recordings |
