@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="420" alt="iPhone 17 のシミュレータと、その右に並ぶボタンを表示した simpane">
+  <img src="docs/demo.gif" width="800" alt="Ghostty の分割ペインで simpane を操作している様子。写真アプリを開き、写真をスワイプし、サイドバーからホームに戻る（実時間）">
 </p>
 
 ---

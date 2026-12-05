@@ -5,6 +5,7 @@ import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import { ArrowRight, Check, Copy, Feather, Gauge, Hand, Layers, MonitorSmartphone, MoonStar } from '@lucide/astro';
+import Demo from '../components/Demo.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const at = (path: string) => base + path;
@@ -153,6 +154,14 @@ const keys = [
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="band demo-band">
+        <div class="wrap">
+          <h2>See it move</h2>
+          <p class="muted narrow">Tapping, swiping and the side bar, recorded in real time. Nothing is sped up.</p>
+          <div class="demo-frame"><Demo /></div>
         </div>
       </section>
 
@@ -691,6 +700,12 @@ const keys = [
   }
   .more:hover {
     text-decoration: underline;
+  }
+
+  .demo-frame {
+    margin-top: 2.5rem;
+    border-radius: 0.75rem;
+    box-shadow: 0 25px 60px -20px rgb(0 0 0 / 0.6);
   }
 
   .features {

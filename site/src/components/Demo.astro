@@ -1,0 +1,18 @@
+---
+/** The ten-second demo clip from public/, with the base path GitHub Pages needs. */
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<video class="demo" src={`${base}/demo.mp4`} poster={`${base}/demo-poster.jpg`} autoplay muted loop playsinline width="1280" height="720"
+  aria-label="simpane in a Ghostty split: tapping Photos, swiping between pictures and pressing Home from the side bar, in real time"></video>
+
+<style>
+  .demo {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--sl-color-gray-5, #2b2e34);
+    border-radius: 0.75rem;
+    background: #09090b;
+  }
+</style>

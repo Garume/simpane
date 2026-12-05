@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="420" alt="simpane showing an iPhone 17 simulator, with a column of buttons beside it">
+  <img src="docs/demo.gif" width="800" alt="simpane in a Ghostty split: tapping Photos, swiping between pictures and pressing Home from the side bar, in real time">
 </p>
 
 ---
