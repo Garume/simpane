@@ -2,8 +2,10 @@ import Foundation
 import SimBridge
 import SimpaneCore
 
+let version = "0.1.0"
+
 let usage = """
-simpane — an iOS Simulator in a Ghostty pane.
+simpane \(version) — an iOS Simulator in a Ghostty pane.
 
   simpane [view] [SIMULATOR] [options]   Show a booted simulator and control it.
   simpane list                           List simulators.
@@ -12,6 +14,7 @@ simpane — an iOS Simulator in a Ghostty pane.
   simpane doctor [SIMULATOR]             Check that this Xcode and terminal can run simpane.
   simpane bench [SIMULATOR] [--seconds N]
                                          Send a fixed scroll gesture, for measuring.
+  simpane --version                      Print the version.
 
 SIMULATOR is a name or UDID (or a terminal-phone phone name). Without it, simpane uses
 the only booted simulator, or the one it showed last.
@@ -154,6 +157,7 @@ func runRecord(_ arguments: [String]) {
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch arguments.first {
 case "-h", "--help", "help": print(usage)
+case "-v", "--version", "version": print("simpane \(version)")
 case "list": runList()
 case "doctor": runDoctor(Array(arguments.dropFirst()))
 case "record": runRecord(Array(arguments.dropFirst()))
