@@ -1,0 +1,77 @@
+name: Release
+
+# Push a tag such as v0.2.0 (after setting `version` in Sources/simpane/main.swift to 0.2.0).
+# This builds the binary, publishes a GitHub release with it, and updates the Homebrew tap.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          code=$(sed -n 's/^let version = "\(.*\)"$/\1/p' Sources/simpane/main.swift)
+          if [ "$tag" != "$code" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version \"$code\" in Sources/simpane/main.swift"
+            exit 1
+          fi
+          echo "VERSION=$tag" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: |
+          swift build -c release --arch arm64
+          swift test
+
+      - name: Package
+        run: |
+          name="simpane-$VERSION-macos-arm64"
+          mkdir "$name"
+          cp .build/arm64-apple-macosx/release/simpane LICENSE NOTICE.md "$name/"
+          "$name/simpane" --version
+          tar czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          echo "ASSET=$name.tar.gz" >> "$GITHUB_ENV"
+          echo "SHA256=$(cut -d' ' -f1 "$name.tar.gz.sha256")" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" \
+              --title "simpane $VERSION" --generate-notes \
+              --notes "Install or upgrade with \`brew install garume/tap/simpane\` (or \`brew upgrade simpane\`)."
+          fi
+
+      - name: Update the Homebrew tap
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$TAP_DEPLOY_KEY" > ~/.ssh/tap_key
+          chmod 600 ~/.ssh/tap_key
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tap_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git clone --depth 1 git@github.com:Garume/homebrew-tap.git tap
+          cd tap
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${ASSET}"
+          sed -i '' -E \
+            -e "s|^  url \".*\"|  url \"$url\"|" \
+            -e "s|^  sha256 \".*\"|  sha256 \"$SHA256\"|" \
+            Formula/simpane.rb
+          git diff --stat
+          if git diff --quiet; then echo "Formula already up to date"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -am "simpane $VERSION"
+          git push origin HEAD:main
+          rm -f ~/.ssh/tap_key

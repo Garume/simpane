@@ -45,3 +45,17 @@ npm install
 npm run dev        # http://localhost:4321
 npm run build      # static files in site/dist
 ```
+
+## Releasing
+
+1. Set `version` in `Sources/simpane/main.swift`, for example to `0.2.0`, and commit.
+2. Push a matching tag:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+The release workflow (`.github/workflows/release.yml`) stops if the tag and the version differ. Otherwise it
+builds and tests on macOS, publishes the release with the binary and its checksum, and updates the formula in
+[Garume/homebrew-tap](https://github.com/Garume/homebrew-tap), so `brew upgrade simpane` picks it up.

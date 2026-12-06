@@ -10,7 +10,7 @@ import Demo from '../components/Demo.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const at = (path: string) => base + path;
 const repoUrl = 'https://github.com/Garume/simpane';
-const install = 'git clone https://github.com/Garume/simpane && cd simpane && swift build -c release';
+const install = 'brew install garume/tap/simpane';
 
 const features = [
   {

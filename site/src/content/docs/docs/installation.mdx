@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Build simpane from source and check your setup.
+description: Install simpane with Homebrew or build it from source, then check your setup.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -9,10 +9,9 @@ import { Aside } from '@astrojs/starlight/components';
 
 | | |
 | --- | --- |
-| Mac | Apple silicon, macOS 14 or later |
+| Mac | Apple silicon, macOS 15.6 or later (what Xcode 26 needs) |
 | Xcode | 26 (CoreSimulator earlier than 1155.4) |
 | Terminal | Ghostty 1.3 or later |
-| Build | Swift 6 (comes with Xcode) |
 
 <Aside type="caution" title="Xcode 27">
   Xcode 27 changed how input reaches the simulator. simpane shows the screen there, but clicks and keys may
@@ -22,18 +21,24 @@ import { Aside } from '@astrojs/starlight/components';
 Ghostty is required: simpane draws with the kitty graphics protocol over shared memory and reads Ghostty's
 pixel-precise mouse reports. Other terminals are not supported.
 
-## Build
+## Install with Homebrew
+
+```sh
+brew install garume/tap/simpane
+```
+
+Upgrade with `brew upgrade simpane`, remove with `brew uninstall simpane`. The formula installs a prebuilt
+Apple silicon binary from the [GitHub releases](https://github.com/Garume/simpane/releases).
+
+## Build from source
+
+Building needs Swift 6, which comes with Xcode.
 
 ```sh
 git clone https://github.com/Garume/simpane.git
 cd simpane
 swift build -c release
-```
-
-Copy the binary somewhere on your `PATH`:
-
-```sh
-cp .build/release/simpane ~/.local/bin/
+cp .build/release/simpane ~/.local/bin/   # or anywhere on your PATH
 ```
 
 ## Check your setup

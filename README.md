@@ -32,7 +32,7 @@ your agent, in the same window, without Simulator.app in the way.
 
 ## Requirements
 
-- macOS 14 or later on Apple silicon
+- macOS 15.6 or later on Apple silicon (what Xcode 26 needs)
 - Xcode 26 (CoreSimulator earlier than 1155.4). Xcode 27 changed how simulator input is sent and is
   not supported yet; simpane shows the screen there but input may not work.
 - [Ghostty](https://ghostty.org) 1.3 or later. simpane draws with the kitty graphics protocol over
@@ -41,11 +41,17 @@ your agent, in the same window, without Simulator.app in the way.
 ## Install
 
 ```sh
+brew install garume/tap/simpane
+simpane doctor                  # checks Xcode, the terminal and a booted simulator
+```
+
+Upgrade with `brew upgrade simpane`. To build from source instead:
+
+```sh
 git clone https://github.com/Garume/simpane.git
 cd simpane
 swift build -c release
 cp .build/release/simpane ~/.local/bin/   # or anywhere on your PATH
-simpane doctor                            # checks Xcode, the terminal and a booted simulator
 ```
 
 ## Usage
@@ -161,6 +167,10 @@ real touches and keys, so never point them at a simulator you are using.
 | `CShim` | C APIs Swift cannot call directly (`shm_open`, work intervals). |
 
 `simpane bench` sends a fixed scroll gesture so that viewers can be compared under the same load.
+
+To release, set `version` in `Sources/simpane/main.swift`, commit, and push a tag such as `v0.2.0`.
+The release workflow builds and tests the binary, publishes it on GitHub, and updates the
+[Homebrew tap](https://github.com/Garume/homebrew-tap).
 
 ## Acknowledgements
 

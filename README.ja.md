@@ -29,18 +29,24 @@ simpane は、起動中の iOS シミュレータをターミナルの中に表�
 
 ## 動作条件
 
-- Apple シリコンの Mac、macOS 14 以降
+- Apple シリコンの Mac、macOS 15.6 以降（Xcode 26 の動作条件）
 - Xcode 26（CoreSimulator 1155.4 未満）。Xcode 27 はシミュレータへの入力の送り方が変わったため未対応です。画面は映りますが、入力は効かないことがあります。
 - [Ghostty](https://ghostty.org) 1.3 以降。kitty graphics の共有メモリ転送と、ピクセル単位のマウス報告を使います。ほかのターミナルには対応していません。
 
 ## インストール
 
 ```sh
+brew install garume/tap/simpane
+simpane doctor                  # Xcode、ターミナル、起動中のシミュレータを確認
+```
+
+更新は `brew upgrade simpane` です。ソースからビルドする場合は次のとおりです。
+
+```sh
 git clone https://github.com/Garume/simpane.git
 cd simpane
 swift build -c release
 cp .build/release/simpane ~/.local/bin/   # PATH の通った場所ならどこでも
-simpane doctor                            # Xcode、ターミナル、起動中のシミュレータを確認
 ```
 
 ## 使い方
@@ -146,6 +152,9 @@ tools/e2e.sh                # 使い捨てのシミュレータで通しテス�
 | `CShim` | Swift から直接呼べない C の API（`shm_open`、作業区間） |
 
 `simpane bench` は決まったスクロール操作を送るコマンドで、同じ負荷でビューアを比べるのに使います。
+
+リリースするときは、`Sources/simpane/main.swift` の `version` を書き換えてコミットし、`v0.2.0` のようなタグを push します。
+リリース用のワークフローがビルドとテストを行い、GitHub のリリースにバイナリを載せ、[Homebrew の tap](https://github.com/Garume/homebrew-tap) も更新します。
 
 ## 謝辞
 
