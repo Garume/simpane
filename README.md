@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://garume.github.io/simpane/">Documentation</a> · <a href="README.ja.md">日本語</a>
+  <a href="https://simpane.garume.work/">Documentation</a> · <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">

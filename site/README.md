@@ -9,7 +9,7 @@ npm run dev      # http://localhost:4321
 npm run build    # static files in dist/
 ```
 
-`.github/workflows/docs.yml` builds it with `PAGES_BASE_PATH=/simpane` and publishes it to GitHub Pages.
+`.github/workflows/docs.yml` builds it and publishes it to GitHub Pages at https://simpane.garume.work.
 Links between doc pages are relative (`../keyboard/`) so that they work under that base path.
 The screenshots in `public/screenshots` are taken from simpane itself with `FakeTerminal.screenshot()`
 (`tools/fake_terminal.py`).

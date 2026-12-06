@@ -2,12 +2,12 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// GitHub Pages serves the site from /<repo>; the deploy workflow sets PAGES_BASE_PATH.
+// Served from the root of simpane.garume.work. Set PAGES_BASE_PATH (e.g. /simpane) to host it under a path instead.
 const base = process.env.PAGES_BASE_PATH || '/';
 const repoUrl = 'https://github.com/Garume/simpane';
 
 export default defineConfig({
-  site: 'https://garume.github.io',
+  site: 'https://simpane.garume.work',
   base,
   integrations: [
     starlight({
