@@ -22,7 +22,7 @@ public final class SimHID: @unchecked Sendable {
     private static let sendSelector = NSSelectorFromString("sendWithMessage:freeWhenDone:completionQueue:completion:")
     private static let touchTarget: UInt32 = 0x32, buttonTarget: Int32 = 0x33
 
-    private let udid: String
+    public let udid: String
     private let lock = NSLock()
     private let completionQueue = DispatchQueue(label: "simpane.hid")
     private var device: NSObject?

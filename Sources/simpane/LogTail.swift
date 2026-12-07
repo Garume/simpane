@@ -1,6 +1,6 @@
 import Foundation
 
-/// Runs `log stream` in the simulator and keeps its most recent lines for the logs panel.
+/// Runs a log stream (`log stream` in a simulator, `adb logcat` for an emulator) and keeps its most recent lines for the logs panel.
 /// Adapted from terminal-phone's PhoneLogTail (MIT, © 2026 Govijr).
 final class LogTail: @unchecked Sendable {
     struct Line: Equatable { let time: String; let level: Character?; let text: String }
@@ -14,19 +14,13 @@ final class LogTail: @unchecked Sendable {
     /// Called on a background queue when lines arrive.
     var onLines: (@Sendable () -> Void)?
 
-    init(udid: String, bundle: String?) throws {
-        var arguments = ["simctl", "spawn", udid, "log", "stream", "--style", "compact", "--level", "info"]
-        if let bundle {
-            var predicate = "subsystem == \"\(bundle)\""
-            if let info = try? Shell.simctl(["appinfo", udid, bundle]),
-               let plist = try? PropertyListSerialization.propertyList(from: Data(info.utf8), format: nil) as? [String: Any],
-               let executable = plist["CFBundleExecutable"] as? String, executable.range(of: "^[A-Za-z0-9 ._-]+$", options: .regularExpression) != nil {
-                predicate = "process == \"\(executable)\" OR " + predicate
-            }
-            arguments += ["--predicate", predicate]
-        }
+    private let parseLine: @Sendable (String) -> Line?
+
+    /// Runs `executable` and keeps the lines `parse` makes of its output (nil drops a line).
+    init(executable: String, arguments: [String], parse: @escaping @Sendable (String) -> Line?) throws {
+        parseLine = parse
         let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe; process.standardError = pipe
@@ -57,7 +51,7 @@ final class LogTail: @unchecked Sendable {
             while let newline = partial.firstIndex(of: 10) {
                 let line = String(decoding: partial[partial.startIndex..<newline], as: UTF8.self)
                 partial.removeSubrange(partial.startIndex...newline)
-                if let parsed = Self.parse(line) { stored.append(parsed); count += 1 }
+                if let parsed = parseLine(line) { stored.append(parsed); count += 1 }
             }
             if stored.count > Self.capacity { stored.removeFirst(stored.count - Self.capacity) }
         }
@@ -65,7 +59,7 @@ final class LogTail: @unchecked Sendable {
     }
 
     /// `log stream --style compact` lines look like `2026-11-05 01:03:10.659 I  Hello[99037:58e128] message`.
-    static func parse(_ raw: String) -> Line? {
+    @Sendable static func parseAppleLog(_ raw: String) -> Line? {
         let line = raw.replacingOccurrences(of: "\u{1b}\\[[0-9;]*[A-Za-z]", with: "", options: .regularExpression)
             .replacingOccurrences(of: "\t", with: "  ").trimmingCharacters(in: .whitespaces)
         guard !line.isEmpty, !line.hasPrefix("getpwuid_r"), !line.hasPrefix("Filtering the log data"), !line.hasPrefix("Timestamp ") else { return nil }

@@ -3,8 +3,8 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// A screen recording made by Apple's `simctl io recordVideo`. simpane only starts and stops it.
-final class Recording {
+/// A simulator's screen recording made by Apple's `simctl io recordVideo`. simpane only starts and stops it.
+final class Recording: ScreenRecording {
     let started = Date()
     let movie: URL
     private let process = Process()
@@ -19,7 +19,7 @@ final class Recording {
 
     /// Asks simctl to finish the file (it does so on SIGINT) and waits for it. Blocks for up to `timeout` seconds.
     @discardableResult
-    func stop(timeout: Double = 15) -> Bool {
+    func stop(timeout: Double) -> Bool {
         guard process.isRunning else { return FileManager.default.fileExists(atPath: movie.path) }
         process.interrupt()
         let deadline = Date().addingTimeInterval(timeout)
@@ -29,12 +29,12 @@ final class Recording {
     }
 
     /// `simpane record`: records for `duration` seconds (or until Ctrl+C) into `output` (.mp4, .mov or .gif).
-    static func run(udid: String, duration: Double?, output: URL) throws {
+    static func run(device: Device, duration: Double?, output: URL) throws {
         let ext = output.pathExtension.lowercased()
         guard ["mp4", "mov", "gif"].contains(ext) else { throw Failure("--output must end in .mp4, .mov or .gif") }
-        // simctl always writes a QuickTime movie, whatever the name; .mp4 and .gif are made from it afterwards.
-        let movie = ext == "mov" ? output : FileManager.default.temporaryDirectory.appendingPathComponent("simpane-\(UUID().uuidString).mov")
-        let recording = try Recording(udid: udid, movie: movie)
+        // Both recorders write a QuickTime movie; .mp4 and .gif are made from it afterwards.
+        let recording = try device.startRecording()
+        let movie = recording.movie
         var interrupted = false
         signal(SIGINT, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
@@ -43,10 +43,14 @@ final class Recording {
         FileHandle.standardError.write(Data("Recording\(duration.map { " for \(Int($0)) s" } ?? "")… Ctrl+C stops and saves.\n".utf8))
         let end = duration.map { Date().addingTimeInterval($0) }
         while !interrupted, end.map({ Date() < $0 }) ?? true { Thread.sleep(forTimeInterval: 0.05) }
-        guard recording.stop() else { throw Failure("simctl did not finish the recording") }
-        if ext != "mov" {
-            defer { try? FileManager.default.removeItem(at: movie) }
-            if ext == "gif" { try GIF.convert(movie: movie, to: output) } else { try rewrap(movie: movie, asMP4: output) }
+        guard recording.stop() else { throw Failure("the recording did not finish") }
+        defer { try? FileManager.default.removeItem(at: movie) }
+        switch ext {
+        case "gif": try GIF.convert(movie: movie, to: output)
+        case "mp4": try rewrap(movie: movie, asMP4: output)
+        default:
+            try? FileManager.default.removeItem(at: output)
+            try FileManager.default.moveItem(at: movie, to: output)
         }
         print(output.path)
     }

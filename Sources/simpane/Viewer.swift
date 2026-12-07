@@ -30,7 +30,7 @@ final class Viewer {
     enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed }
     enum Action: Equatable {
         case menu, select(String), zoomOut, zoomFit, zoomActual, zoomIn, home, lock, screenshot, record, appearance, control
-        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more
+        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back
     }
     struct Hit { let row: Int; let columns: ClosedRange<Int>; let action: Action }
     struct Activity { let at: Double; let text: String; let ok: Bool }
@@ -40,16 +40,21 @@ final class Viewer {
     let metrics = MetricsBox()
     var config = Config.load()
 
-    // The simulator being shown.
-    var device: SimulatorInfo
-    var source: ScreenSource?
+    // The device being shown.
+    var device: DeviceInfo
+    var host: Device
+    var source: ScreenFeed?
     var renderer: Renderer?
-    var hid: SimHID?
+    var input: DeviceInput?
+    /// Why there is no input, when there is none.
+    var inputProblem = ""
     var typist: Typist?
+    /// Quarter turns of the screen from portrait (Android in landscape), from the latest frame.
+    var frameTurn = 0
     let touchClock = TouchClock()
-    var link = Link.connecting("Connecting to the simulator")
+    var link: Link
     var viewOnly: Bool
-    var readOnly: Bool { viewOnly || hid == nil }
+    var readOnly: Bool { viewOnly || input == nil }
 
     // Terminal.
     var cell: (width: Int, height: Int)?
@@ -89,14 +94,14 @@ final class Viewer {
     var activity: [Activity] = []
     var fps = 0.0, fpsSample = (frames: 0, at: 0.0)
     var firstFrameShown = false
-    var menu: [SimulatorInfo]?, menuIndex = 0
+    var menu: [DeviceInfo]?, menuIndex = 0
     /// The actions menu (⋯ in the header), shown when the pane is too narrow for the side bar.
     var moreIndex: Int?
     var picker: (original: FrameFinish, index: Int)?
     var tools: Int?, toolBusy = false
     var showStats = false
     var dark: Bool?, statusBarClean: Bool?, textSize: String?, locationIndex: Int?
-    var recording: Recording?
+    var recording: ScreenRecording?
     var logTail: LogTail?, logTitle = ""
     var homeCheck: (at: Double, changed: Int)?
     var usageSample = (cpu: 0.0, at: 0.0), cpuPercent = 0.0
@@ -110,11 +115,13 @@ final class Viewer {
     let logFlag = FrameFlag()
     var loggedTerminal = false
 
-    init(device: SimulatorInfo, options: ViewOptions) {
+    init(device: DeviceInfo, options: ViewOptions) {
         self.device = device; self.options = options
+        host = device.open()
+        link = .connecting("Connecting to the \(device.platform.deviceWord)")
         viewOnly = options.readOnly; focus = options.focus
         scrollGain = options.scrollGain ?? config.scrollGain ?? 1.0
-        finish = options.frame ?? config.frames[device.udid].flatMap(FrameFinish.init(rawValue:)) ?? .graphite
+        finish = options.frame ?? config.frames[device.configKey].flatMap(FrameFinish.init(rawValue:)) ?? .graphite
     }
 
     /// Runs `work` on the main thread soon. Safe from any thread.
@@ -135,7 +142,7 @@ final class Viewer {
 
     func run() throws {
         guard isatty(0) == 1, isatty(1) == 1 else {
-            throw Failure("simpane needs an interactive terminal. To open it beside another pane: simpane view \(device.udid) --split right")
+            throw Failure("simpane needs an interactive terminal. To open it beside another pane: simpane view \(device.configKey) --split right")
         }
         var original = termios()
         guard tcgetattr(0, &original) == 0 else { throw Failure("Cannot read terminal settings") }
@@ -239,56 +246,78 @@ final class Viewer {
 
     // MARK: Simulator
 
-    func attach(_ info: SimulatorInfo) {
+    func attach(_ info: DeviceInfo) {
         detach()
         device = info
-        link = .connecting("Connecting to the simulator")
-        firstFrameShown = false; fps = 0; fpsSample = (0, uptime())
-        hid = try? SimHID(udid: info.udid)
-        if let hid {
-            let typist = Typist(udid: info.udid, hid: hid, mode: options.typing)
+        host = info.open()
+        link = .connecting("Connecting to the \(info.platform.deviceWord)")
+        firstFrameShown = false; fps = 0; fpsSample = (0, uptime()); frameTurn = 0
+        let source = host.makeScreen()
+        switch host.makeInput() {
+        case .success(let made):
+            input = made; inputProblem = ""
+            (made as? AndroidInput)?.screen = source as? AndroidScreen
+            var mode = options.typing
+            if case .keys = mode, let layout = host.keyboardLayout { mode = .keys(layout) }
+            let typist = Typist(input: made, mode: mode)
             typist.onError = { [weak self] message in self?.post { self?.note(message, ok: false) } }
             self.typist = typist
+        case .failure(let problem): input = nil; inputProblem = problem.description
         }
-        let source = ScreenSource(udid: info.udid)
         let renderer = Renderer(writer: writer, source: source, metrics: metrics)
         renderer.maxFPS = options.maxFPS
         renderer.convertsColor = options.convertColor
-        let metrics = metrics, clock = touchClock, flag = frameFlag, hid = hid
+        let metrics = metrics, clock = touchClock, flag = frameFlag, input = input, id = info.id
         source.onChange = { [weak renderer] in
             metrics.update { $0.changed += 1 }
             if let sent = clock.take() { let elapsed = uptime() - sent; metrics.update { $0.touchToChange.add(elapsed) } }
             renderer?.noteChange()
         }
         source.onState = { [weak self, weak renderer] reason in
-            if reason == nil { hid?.reconnect() } else { renderer?.noteDisconnected() }
-            self?.post { self?.sourceState(reason, udid: info.udid) }
+            if reason == nil { input?.reconnect() } else { renderer?.noteDisconnected() }
+            self?.post { self?.sourceState(reason, id: id) }
         }
         // Wake the UI for the first frame and whenever frames start flowing again, not for every frame.
         renderer.onFrame = { [weak self] in if flag.raise() { self?.post { self?.chromeDirty = true } } }
+        // A screen that turns (Android in landscape) needs the phone drawn the other way round.
+        let shape = Locked<Int?>(nil), android = source as? AndroidScreen
+        renderer.onFrameSize = { [weak self, weak android] width, height in
+            // The emulator says which way it is turned; otherwise only the frame's shape tells.
+            var turn = android?.current?.rotation ?? 0
+            if android == nil, (width > height) != (info.pixelWidth > info.pixelHeight), info.pixelWidth > 0 { turn = 1 }
+            guard shape.update({ previous in defer { previous = turn }; return previous != turn }) else { return }
+            self?.post { self?.frameTurned(turn) }
+        }
         self.source = source; self.renderer = renderer
         renderer.start()
         source.start()
-        config.lastDevice = info.udid; config.save()
+        config.lastDevice = info.configKey; config.save()
         if ready { relayout(clear: true) }
     }
 
     func detach() {
         source?.stop(); source = nil
         renderer?.stop(); renderer = nil
-        hid = nil; typist = nil
+        input = nil; typist = nil
     }
 
-    func sourceState(_ reason: String?, udid: String) {
-        guard udid == device.udid else { return }
+    /// The screen turned between portrait and landscape.
+    func frameTurned(_ turn: Int) {
+        guard turn != frameTurn else { return }
+        frameTurn = turn
+        relayout(clear: true)
+    }
+
+    func sourceState(_ reason: String?, id: String) {
+        guard id == device.id else { return }
         if let reason {
             if case .waiting(let previous) = link, previous == reason { return }
             if link == .live { note(reason, ok: false) }
             link = .waiting(reason); firstFrameShown = false
         } else {
-            if case .waiting = link { note("Simulator is back", ok: true) }
+            if case .waiting = link { note("\(device.platform == .ios ? "Simulator" : "Emulator") is back", ok: true) }
             link = .live
-            if let info = SimRuntime.simulator(udid: udid) { device = info }
+            if let info = host.refreshedInfo() { device = info }
             relayout()
         }
         chromeDirty = true
@@ -323,13 +352,16 @@ final class Viewer {
         // Its image overlaps the phone's last column, so the bar can sit just past the frame.
         let collapsed = config.sidebarHidden ?? false
         var sidebarColumns = 0, buttonSize = 0
-        if !focus, let size = Sidebar.buttonSize(forHeight: phoneRows * ch, cellWidth: cw) {
+        let deviceButtons = host.buttons
+        if !focus, let size = Sidebar.buttonSize(forHeight: phoneRows * ch, cellWidth: cw, device: deviceButtons) {
             let needed = Sidebar.columns(forButton: size, inset: cw + Sidebar.gap(forButton: size), cellWidth: cw, collapsed: collapsed) - 1
             if regionColumns - needed >= 10 { sidebarColumns = needed; buttonSize = size }
         }
-        let scale = device.scale > 0 ? device.scale : 3
-        let pixels = device.pixelWidth > 0 ? (Double(device.pixelWidth), Double(device.pixelHeight)) : (1206.0, 2622.0)
-        let frame = DeviceFrame(screenWidth: pixels.0 / scale, screenHeight: pixels.1 / scale, finish: finish)
+        let scale = device.scale > 0 ? device.scale : device.platform == .ios ? 3 : 2.625
+        var pixels = device.pixelWidth > 0 ? (Double(device.pixelWidth), Double(device.pixelHeight)) : device.platform == .ios ? (1206.0, 2622.0) : (1080.0, 2400.0)
+        // A turned screen: the same device on its side.
+        if frameTurn % 2 == 1 { pixels = (pixels.1, pixels.0) }
+        let frame = DeviceFrame(screenWidth: pixels.0 / scale, screenHeight: pixels.1 / scale, finish: finish, style: device.platform == .ios ? .iPhone : .pixel, turn: frameTurn)
         let available = regionColumns - sidebarColumns
         var next = Viewport(frame: frame, column: 1, row: top, columns: available, rows: phoneRows, cellWidth: cw, cellHeight: ch, zoom: zoom, pan: pan)
         sidebarGeometry = nil
@@ -339,13 +371,14 @@ final class Viewer {
             let groupStart = 1 + max(0, (regionColumns - group) / 2)
             next = Viewport(frame: frame, column: groupStart - (available - next.columns) / 2, row: top, columns: available, rows: phoneRows,
                             cellWidth: cw, cellHeight: ch, zoom: zoom, pan: pan)
-            let size = min(buttonSize, Sidebar.buttonSize(forHeight: next.rows * ch, cellWidth: cw) ?? buttonSize)
+            let size = min(buttonSize, Sidebar.buttonSize(forHeight: next.rows * ch, cellWidth: cw, device: deviceButtons) ?? buttonSize)
             // The frame's right edge inside the phone's last column.
             let frameRight = next.overflowsX ? Double(next.canvasWidth) : next.originX + next.frame.width * next.scale
             let inset = Int((Double(cw) - (Double(next.canvasWidth) - frameRight)).rounded()) + Sidebar.gap(forButton: size)
             let barColumns = Sidebar.columns(forButton: size, inset: inset, cellWidth: cw, collapsed: collapsed)
             sidebarGeometry = Sidebar(column: next.column + next.columns - 1, row: next.row, width: barColumns * cw, height: next.rows * ch,
-                                      cellWidth: cw, cellHeight: ch, button: size, padding: Sidebar.padding(forButton: size), inset: inset, collapsed: collapsed)
+                                      cellWidth: cw, cellHeight: ch, button: size, padding: Sidebar.padding(forButton: size), inset: inset, collapsed: collapsed,
+                                      deviceActions: deviceButtons)
         }
         let palette = Palette.matching(background: background)
         if palette != Theme.palette { Theme.palette = palette; previousChrome = "" }
@@ -358,6 +391,8 @@ final class Viewer {
         }
         viewport = next
         renderer?.setViewport(next)
+        // A device that scales on its side sends frames the size the screen is drawn, never more than it has.
+        source?.setDisplaySize(width: next.screenRect.width, height: next.screenRect.height)
         chromeDirty = true
     }
     var background: UInt32?
@@ -379,10 +414,10 @@ final class Viewer {
 
     // MARK: Input
 
-    /// Hands touches to the simulator, and times how long that took from the moment the bytes were read.
+    /// Hands touches to the device, and times how long that took from the moment the bytes were read.
     func send(_ touches: [TouchOut], at readAt: Double) {
-        guard !touches.isEmpty, let hid else { return }
-        for touch in touches { hid.touch(down: touch.phase != .up, x: touch.x, y: touch.y, edge: touch.edge) }
+        guard !touches.isEmpty, let input else { return }
+        for touch in touches { input.touch(down: touch.phase != .up, x: touch.x, y: touch.y, edge: touch.edge) }
         let now = uptime()
         touchClock.mark(now)
         metrics.update { $0.inputToTouch.add(now - readAt) }
@@ -436,7 +471,7 @@ final class Viewer {
             switch key {
             case "up": menuIndex = max(0, menuIndex - 1)
             case "down": menuIndex = min(max(0, items.count - 1), menuIndex + 1)
-            case "return": if items.indices.contains(menuIndex) { perform(.select(items[menuIndex].udid)) }
+            case "return": if items.indices.contains(menuIndex) { perform(.select(items[menuIndex].configKey)) }
             case "escape", "ctrl+p": closePanels()
             default: break
             }
@@ -476,10 +511,15 @@ final class Viewer {
         case "ctrl+t": perform(.tools)
         case "ctrl+o": perform(.logs)
         case "ctrl+n": perform(.stats)
-        // ⌃Space switches the simulator between its Latin keyboard and the other one (Japanese, say).
-        // iOS does that on Caps Lock; ⌃Space itself is not honoured by the simulator.
-        case "ctrl+ ": if !readOnly { typist?.key(0x39); note("Switched the simulator's keyboard (Caps Lock)", ok: true) }
+        // ⌃Space switches the device between its Latin keyboard and the other one (Japanese, say).
+        // iOS does that on Caps Lock; ⌃Space itself is not honoured by the simulator. Android takes ⌃Space.
+        case "ctrl+ ":
+            guard !readOnly else { break }
+            if device.platform == .ios { typist?.key(0x39); note("Switched the simulator's keyboard (Caps Lock)", ok: true) }
+            else { typist?.chord(HIDKeys.leftControl, 0x2c); note("Switched the emulator's keyboard layout (⌃Space)", ok: true) }
         case "ctrl+g": focus.toggle(); relayout(clear: true); note(focus ? "Focus mode · ⌃G shows the menus" : "Menus shown · ⌃G for focus mode", ok: true)
+        // Android has no Escape habit; its Back button is what Escape means there.
+        case "escape" where device.platform == .android: perform(.back)
         default:
             guard let usage = HIDKeys.usage(forKey: key) else { return }
             guard !readOnly else { note("View only — select Enable control to interact", ok: false); return }

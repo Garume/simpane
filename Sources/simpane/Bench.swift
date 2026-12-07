@@ -1,9 +1,8 @@
 import Foundation
-import SimBridge
 import SimpaneCore
 
 /// Sends the same scroll gesture every time, so two viewers can be compared under the same load.
-/// It talks to the simulator directly and does not need a viewer; run one beside it and watch
+/// It talks to the device directly and does not need a viewer; run one beside it and watch
 /// that viewer's numbers and CPU.
 enum Bench {
     static func run(_ arguments: [String]) {
@@ -11,10 +10,12 @@ enum Bench {
         let device = resolve(positional.first)
         guard device.isBooted else { fail("\(device.name) is not booted") }
         let seconds = Double(options["seconds"] ?? "") ?? 10
-        guard let hid = try? SimHID(udid: device.udid) else { fail("Cannot send input to \(device.name)") }
+        let host = device.open()
+        guard case .success(let hid) = host.makeInput() else { fail("Cannot send input to \(device.name)") }
 
-        // Watch the screen too: how soon after each touch does the simulator redraw?
-        let source = ScreenSource(udid: device.udid)
+        // Watch the screen too: how soon after each touch does the device redraw?
+        let source = host.makeScreen()
+        (hid as? AndroidInput)?.screen = source as? AndroidScreen
         let clock = TouchClock()
         struct Watch {
             var reaction = Samples(), changes = 0, lastChange = 0.0
@@ -40,16 +41,16 @@ enum Bench {
         var strokes = 0
         while uptime() - started < seconds {
             let down = strokes % 2 == 0, from = down ? 0.7 : 0.3, to = down ? 0.3 : 0.7, steps = 48
-            hid.touch(down: true, x: 0.5, y: from); clock.mark(uptime())
+            hid.touch(down: true, x: 0.5, y: from, edge: 0); clock.mark(uptime())
             Thread.sleep(forTimeInterval: 0.016)
             for step in 1...steps {
                 let t = Double(step) / Double(steps)
                 // Ease in and out, like a hand.
                 let eased = t * t * (3 - 2 * t)
-                hid.touch(down: true, x: 0.5, y: from + (to - from) * eased)
+                hid.touch(down: true, x: 0.5, y: from + (to - from) * eased, edge: 0)
                 Thread.sleep(forTimeInterval: 0.4 / Double(steps))
             }
-            hid.touch(down: false, x: 0.5, y: to)
+            hid.touch(down: false, x: 0.5, y: to, edge: 0)
             Thread.sleep(forTimeInterval: 0.3)
             strokes += 1
         }
@@ -58,7 +59,7 @@ enum Bench {
         let counters = source.snapshotCounters()
         let result = watch.get(), samples = result.reaction, total = result.changes, gaps = result.gaps
         source.stop()
-        print(String(format: "strokes %d in %.1f s · simulator screen changes %d (%.0f per second) · callbacks %d, rechecks %d", strokes, elapsed, total, Double(total) / elapsed, counters.notified, counters.rechecks))
+        print(String(format: "strokes %d in %.1f s · screen changes %d (%.0f per second) · callbacks %d, rechecks %d", strokes, elapsed, total, Double(total) / elapsed, counters.notified, counters.rechecks))
         print("touch down → first screen change (median / 99 %): \(samples.summary)")
         print("gaps between changes  <2 ms: \(gaps[0])  2–6: \(gaps[1])  6–12: \(gaps[2])  12–20: \(gaps[3])  20–40: \(gaps[4])  >40: \(gaps[5])")
     }

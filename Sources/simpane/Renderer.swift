@@ -1,7 +1,6 @@
 import CShim
 import CoreGraphics
 import Foundation
-import IOSurface
 import SimBridge
 import SimpaneCore
 
@@ -51,7 +50,7 @@ final class Renderer: @unchecked Sendable {
     private static let bodyZ = -1_073_741_826, screenZ = -1_073_741_825
 
     private let writer: TerminalWriter
-    private let source: ScreenSource
+    private let source: ScreenFeed
     private let metrics: MetricsBox
     private let condition = NSCondition()
     private let converter = FrameConverter()
@@ -73,8 +72,10 @@ final class Renderer: @unchecked Sendable {
 
     /// Called on the render thread after each frame, to let the UI update its frame counter.
     var onFrame: (@Sendable () -> Void)?
+    /// Called on the render thread with each drawn frame's size, so the UI can notice a turned screen.
+    var onFrameSize: (@Sendable (Int, Int) -> Void)?
 
-    init(writer: TerminalWriter, source: ScreenSource, metrics: MetricsBox) {
+    init(writer: TerminalWriter, source: ScreenFeed, metrics: MetricsBox) {
         self.writer = writer; self.source = source; self.metrics = metrics
     }
 
@@ -238,27 +239,28 @@ final class Renderer: @unchecked Sendable {
         }
 
         let visible = viewport.visibleScreenRect
-        var convertStarted = 0.0, convertEnded = 0.0, torn = false
-        if !visible.isEmpty, let surface = source.current() {
-            let nativeWidth = IOSurfaceGetWidth(surface), nativeHeight = IOSurfaceGetHeight(surface)
-            let from = viewport.sourceRect(nativeWidth: nativeWidth, nativeHeight: nativeHeight)
-            let size = visible.width * visible.height * 4
-            if !from.isEmpty, let screen = makeSharedMemory(size) {
+        var convertStarted = 0.0, convertEnded = 0.0, torn = false, frameSize: (width: Int, height: Int)?
+        if !visible.isEmpty {
+            source.withFrame { frame in
+                let from = viewport.sourceRect(nativeWidth: frame.width, nativeHeight: frame.height)
+                let size = visible.width * visible.height * 4
+                guard !from.isEmpty, let screen = makeSharedMemory(size) else { return }
+                defer { munmap(screen.memory, size) }
                 convertStarted = uptime()
-                let seed = IOSurfaceGetSeed(surface)
+                let stamp = frame.stamp()
                 do {
-                    try converter.convert(surface, source: from, into: screen.memory, width: visible.width, height: visible.height)
+                    try converter.convert(frame, source: from, into: screen.memory, width: visible.width, height: visible.height)
                     // The simulator redrew while we were reading: this frame may mix two.
-                    torn = IOSurfaceGetSeed(surface) != seed
+                    torn = frame.stamp() != stamp
                     FrameConverter.roundCorners(screen.memory, visible: visible, screen: viewport.screenRect, coverage: corners(for: viewport))
                     convertEnded = uptime()
                     output += Self.transmit(name: screen.name, width: visible.width, height: visible.height, id: Self.screenID, z: Self.screenZ, quiet: false,
                                             at: viewport.placement(x: visible.x, y: visible.y))
                     sentNames.append(screen.name); sentScreen = true
+                    frameSize = (frame.width, frame.height)
                 } catch {
                     sp_shm_unlink(screen.name)
                 }
-                munmap(screen.memory, size)
             }
         }
         if !sentScreen, layoutChanged { output += Self.delete(Self.screenID) }
@@ -282,6 +284,7 @@ final class Renderer: @unchecked Sendable {
                 if let noticedAt { $0.changeToCommand.add(written - noticedAt) }
             }
             onFrame?()
+            if let frameSize { onFrameSize?(frameSize.width, frameSize.height) }
         }
         return sentScreen
     }
@@ -314,16 +317,14 @@ enum BodyArtist {
             let radius = min(radius * s, r.width / 2, r.height / 2)
             return CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
         }
-        let button = DeviceFrame.button, rim = DeviceFrame.rim, finish = f.finish
-        // Side buttons: action, volume up, volume down on the left; side button on the right.
+        let rim = DeviceFrame.rim, finish = f.finish
+        // Side buttons. iPhone: action, volume up, volume down on the left; side button on the right. Pixel: power, then volume, on the right.
         context.setFillColor(color(finish.buttons))
-        for (top, length) in [(0.165, 0.035), (0.225, 0.07), (0.31, 0.07)] {
-            context.addPath(rounded(rect(0, f.height * top, button + rim + 1, f.height * length), 1.5))
-        }
-        context.addPath(rounded(rect(f.width - button - rim - 1, f.height * 0.255, button + rim + 1, f.height * 0.11), 1.5))
+        for b in f.buttons { context.addPath(rounded(rect(b.x, b.y, b.width, b.height), 1.5)) }
         context.fillPath()
         // The metal band: a diagonal sheen, then a polished edge highlight. The black bezel sits on top.
-        let body = rect(button, 0, f.width - 2 * button, f.height)
+        let outline = f.body
+        let body = rect(outline.x, outline.y, outline.width, outline.height)
         context.saveGState()
         context.addPath(rounded(body, f.screenRadius + f.inset)); context.clip()
         let sheen = [mix(finish.band, 0xffffff, 0.22), finish.band, mix(finish.band, 0x000000, 0.12), mix(finish.band, 0xffffff, 0.08), mix(finish.band, 0x000000, 0.22)]

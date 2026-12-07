@@ -16,23 +16,29 @@ final class FrameConverter {
 
     deinit { free(scratch) }
 
-    enum Failure: Error { case format(OSType), lock, scale, convert }
+    enum Failure: Error { case scale, convert }
 
-    /// Writes `width` × `height` RGBA pixels into `destination` from the `source` rectangle of `surface`.
-    /// The surface is locked for the duration, so the simulator cannot swap it out underneath us;
-    /// it can still redraw, which the caller detects by comparing seeds.
-    func convert(_ surface: IOSurface, source: PixelRect, into destination: UnsafeMutableRawPointer, width: Int, height: Int) throws {
-        let format = IOSurfaceGetPixelFormat(surface)
-        guard format == 0x42475241 /* 'BGRA' */ else { throw Failure.format(format) }
-        guard IOSurfaceLock(surface, .readOnly, nil) == kIOReturnSuccess else { throw Failure.lock }
-        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
-        let stride = IOSurfaceGetBytesPerRow(surface)
-        let base = IOSurfaceGetBaseAddress(surface) + source.y * stride + source.x * 4
+    /// Writes `width` × `height` RGBA pixels into `destination` from the `source` rectangle of `frame`.
+    /// The caller holds the frame for the duration (see `ScreenFeed.withFrame`); a simulator can still
+    /// redraw it, which the caller detects by comparing stamps.
+    func convert(_ frame: FrameAccess, source: PixelRect, into destination: UnsafeMutableRawPointer, width: Int, height: Int) throws {
+        let stride = frame.bytesPerRow
+        let base = UnsafeMutableRawPointer(mutating: frame.base) + source.y * stride + source.x * 4
         var input = vImage_Buffer(data: base, height: vImagePixelCount(source.height), width: vImagePixelCount(source.width), rowBytes: stride)
         var output = vImage_Buffer(data: destination, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * 4)
-
         let scales = source.width != width || source.height != height
-        if convertsColor, let converter = colorConverter(for: surface) {
+
+        guard case .bgra(let space) = frame.layout else {
+            // RGBA in sRGB already (the Android emulator): scale, then make it opaque. vImage's channel order does not matter for scaling.
+            if scales {
+                guard vImageScale_ARGB8888(&input, &output, nil, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { throw Failure.scale }
+            } else {
+                guard vImageCopyBuffer(&input, &output, 4, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { throw Failure.convert }
+            }
+            vImageOverwriteChannelsWithScalar_ARGB8888(255, &output, &output, 0x1, vImage_Flags(kvImageNoFlags))
+            return
+        }
+        if convertsColor, let converter = colorConverter(for: space) {
             // A wide-gamut surface: scale into a scratch buffer, then convert colours and channel order together.
             var scaled = input
             if scales {
@@ -56,8 +62,7 @@ final class FrameConverter {
     }
 
     /// The simulator renders in Display P3; the terminal treats images as sRGB.
-    private func colorConverter(for surface: IOSurface) -> vImageConverter? {
-        let space = Self.colorSpace(of: surface)
+    private func colorConverter(for space: CGColorSpace) -> vImageConverter? {
         if let converter, converterSpace == space { return converter }
         guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB), space != sRGB else { converter = nil; converterSpace = space; return nil }
         var from = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(space),

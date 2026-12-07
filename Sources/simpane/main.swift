@@ -1,23 +1,25 @@
 import Foundation
+import EmuBridge
 import SimBridge
 import SimpaneCore
 
 let version = "0.1.0"
 
 let usage = """
-simpane \(version) — an iOS Simulator in a Ghostty pane.
+simpane \(version) — an iOS Simulator or Android emulator in a Ghostty pane.
 
-  simpane [view] [SIMULATOR] [options]   Show a booted simulator and control it.
-  simpane list                           List simulators.
-  simpane record [SIMULATOR] --output FILE [--duration SECONDS]
+  simpane [view] [DEVICE] [options]      Show a running simulator or emulator and control it.
+  simpane list                           List simulators and Android virtual devices.
+  simpane record [DEVICE] --output FILE [--duration SECONDS]
                                          Record the screen to .mp4, .mov or .gif.
-  simpane doctor [SIMULATOR]             Check that this Xcode and terminal can run simpane.
-  simpane bench [SIMULATOR] [--seconds N]
+  simpane doctor [DEVICE]                Check that this Mac and terminal can run simpane.
+  simpane bench [DEVICE] [--seconds N]
                                          Send a fixed scroll gesture, for measuring.
   simpane --version                      Print the version.
 
-SIMULATOR is a name or UDID (or a terminal-phone phone name). Without it, simpane uses
-the only booted simulator, or the one it showed last.
+DEVICE is a simulator's name or UDID (or a terminal-phone phone name), or an Android
+virtual device's name or AVD name (android:AVD to be exact). Without it, simpane uses
+the only running device, or the one it showed last.
 
 View options:
   --split right|left|down|up   Open in a new Ghostty split instead of this pane.
@@ -28,13 +30,15 @@ View options:
   --typing keys|keys-us|keys-jis|paste
                                How text is typed. Default keys: key presses for ASCII (layout from
                                this Mac's keyboard), paste for the rest. paste: everything by paste.
-  --app BUNDLE_ID              The app under development: filters logs, enables its tools.
+  --app BUNDLE_ID              The app under development (an Android package name on Android):
+                               filters logs, enables its tools.
   --scroll-gain X              Wheel and trackpad scroll speed (default 1; also in ⌃T Tools, where it is remembered).
   --no-color-convert           Pass wide-gamut colours through unconverted (slightly faster, slightly oversaturated).
   --stats                      Log timing every 5 s to ~/Library/Logs/simpane/.
 
-Keys: ⌃] quit · ⌃P simulators · ⌃B home · ⌃L lock · ⌃S screenshot · ⌃R record
-      ⌃F frame · ⌃T tools · ⌃O logs · ⌃G focus · ⌃N timing · ⌃Space simulator keyboard
+Keys: ⌃] quit · ⌃P devices · ⌃B home · ⌃L lock (power) · ⌃S screenshot · ⌃R record
+      ⌃F frame · ⌃T tools · ⌃O logs · ⌃G focus · ⌃N timing · ⌃Space device keyboard
+      Android: esc is Back.
 """
 
 func fail(_ message: String) -> Never {
@@ -59,33 +63,34 @@ func parse(_ arguments: [String], flags: Set<String>) -> (positional: [String], 
     return (positional, options)
 }
 
-/// Finds the simulator the user means.
-func resolve(_ name: String?) -> SimulatorInfo {
-    let all = SimRuntime.simulators()
-    guard !all.isEmpty else { fail("CoreSimulator returned no simulators. Is Xcode installed and selected (xcode-select -p)?") }
+/// Finds the device the user means.
+func resolve(_ name: String?) -> DeviceInfo {
+    let all = Devices.all()
+    guard !all.isEmpty else { fail("No simulators or Android virtual devices found. Is Xcode installed and selected (xcode-select -p), or the Android SDK (ANDROID_HOME)?") }
     let booted = all.filter(\.isBooted)
     if let name {
-        if let match = all.first(where: { $0.udid.caseInsensitiveCompare(name) == .orderedSame }) { return match }
+        if let match = Devices.find(key: name) { return match }
+        if let match = all.first(where: { $0.id.caseInsensitiveCompare(name) == .orderedSame }) { return match }
         let named = all.filter { $0.name == name }
         if let match = named.first(where: \.isBooted) ?? named.first { return match }
         // A phone registered with terminal-phone.
         let phone = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/terminal-phone/phones/\(name)/phone.json")
         if let data = try? Data(contentsOf: phone), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let udid = json["udid"] as? String,
-           let match = all.first(where: { $0.udid.caseInsensitiveCompare(udid) == .orderedSame }) { return match }
-        fail("No simulator named \(name). Run: simpane list")
+           let match = all.first(where: { $0.platform == .ios && $0.id.caseInsensitiveCompare(udid) == .orderedSame }) { return match }
+        fail("No simulator or emulator named \(name). Run: simpane list")
     }
     if booted.count == 1 { return booted[0] }
-    if let last = Config.load().lastDevice, let match = booted.first(where: { $0.udid == last }) { return match }
-    if booted.isEmpty { fail("No simulator is booted. Boot one first (for example with SimFleet or: xcrun simctl boot NAME).") }
-    fail("Several simulators are booted; say which one:\n" + booted.map { "  simpane view \"\($0.name)\"" }.joined(separator: "\n"))
+    if let last = Config.load().lastDevice, let match = booted.first(where: { $0.configKey == last }) { return match }
+    if booted.isEmpty { fail("Nothing is running. Boot a simulator (xcrun simctl boot NAME) or start an emulator (emulator -avd NAME) first.") }
+    fail("Several devices are running; say which one:\n" + booted.map { "  simpane view \"\($0.configKey)\"   # \($0.name)" }.joined(separator: "\n"))
 }
 
 func runView(_ arguments: [String]) {
     let (positional, options) = parse(arguments, flags: ["read-only", "focus", "stats", "no-color-convert"])
     let device = resolve(positional.first)
-    guard device.isBooted else { fail("\(device.name) is \(device.state.lowercased()). Boot it first.") }
+    guard device.isBooted else { fail("\(device.name) is \(device.platform == .ios ? device.state.lowercased() : "not running"). \(device.platform == .ios ? "Boot it" : "Start it (emulator -avd \(device.id))") first.") }
     if let direction = options["split"] {
-        var command = [CommandLine.arguments[0].hasPrefix("/") ? CommandLine.arguments[0] : (Bundle.main.executablePath ?? "simpane"), "view", device.udid]
+        var command = [CommandLine.arguments[0].hasPrefix("/") ? CommandLine.arguments[0] : (Bundle.main.executablePath ?? "simpane"), "view", device.configKey]
         for (key, value) in options.sorted(by: { $0.key < $1.key }) where key != "split" { command += value == "true" ? ["--\(key)"] : ["--\(key)", value] }
         do { try Split.open(direction: direction, command: command) } catch { fail("\(error)") }
         return
@@ -106,7 +111,7 @@ func runView(_ arguments: [String]) {
     case "paste": view.typing = .paste
     default: fail("--typing must be keys, keys-us, keys-jis or paste")
     }
-    if SimRuntime.needsNewHIDTransport {
+    if device.platform == .ios, SimRuntime.needsNewHIDTransport {
         FileHandle.standardError.write(Data("simpane: CoreSimulator \(SimRuntime.coreSimulatorVersion ?? "?") sends input a new way that simpane does not implement yet. The screen will show; clicks and keys may not work.\n".utf8))
         Thread.sleep(forTimeInterval: 2)
     }
@@ -114,32 +119,68 @@ func runView(_ arguments: [String]) {
 }
 
 func runList() {
-    for simulator in SimRuntime.simulators() {
+    let simulators = SimRuntime.simulators(), emulators = EmulatorRuntime.emulators()
+    if !simulators.isEmpty { print("iOS Simulators") }
+    for simulator in simulators {
         print("\(simulator.isBooted ? "●" : "○") \(simulator.name)  \(simulator.udid)  \(simulator.deviceType) · \(simulator.runtime) · \(simulator.state)")
     }
+    if !emulators.isEmpty { print((simulators.isEmpty ? "" : "\n") + "Android emulators") }
+    for emulator in emulators {
+        print("\(emulator.isRunning ? "●" : "○") \(emulator.name)  android:\(emulator.avd)  \(emulator.deviceType) · \(emulator.runtime) · \(emulator.isRunning ? "Running" + (emulator.serial.map { " (\($0))" } ?? "") : "Stopped")")
+    }
+    if simulators.isEmpty && emulators.isEmpty { print("No simulators or Android virtual devices found.") }
 }
 
 func runDoctor(_ arguments: [String]) {
     var ok = true
     func check(_ name: String, _ passed: Bool, _ detail: String = "") { if !passed { ok = false }; print("\(passed ? "✓" : "✗") \(name)\(detail.isEmpty ? "" : " — \(detail)")") }
-    print("Xcode: \(SimRuntime.developerDir)")
-    print("CoreSimulator: \(SimRuntime.coreSimulatorVersion ?? "not found")")
-    for capability in SimRuntime.capabilities() { check(capability.name, capability.available) }
-    check("Input transport", !SimRuntime.needsNewHIDTransport, SimRuntime.needsNewHIDTransport ? "CoreSimulator 1155.4+ needs DTUHID, which simpane does not implement" : "legacy Indigo")
+    func note(_ name: String, _ detail: String) { print("· \(name) — \(detail)") }
     let environment = ProcessInfo.processInfo.environment
     check("Terminal", environment["TERM_PROGRAM"] == "ghostty", "\(environment["TERM_PROGRAM"] ?? "unknown") \(environment["TERM_PROGRAM_VERSION"] ?? "")")
+
+    print("\niOS")
     let simulators = SimRuntime.simulators()
-    check("Simulators", !simulators.isEmpty, "\(simulators.filter(\.isBooted).count) booted of \(simulators.count)")
-    if let name = arguments.first ?? simulators.first(where: \.isBooted)?.udid {
-        let device = resolve(name)
-        let source = ScreenSource(udid: device.udid)
-        let state = Locked("no answer")
+    print("Xcode: \(SimRuntime.developerDir)")
+    print("CoreSimulator: \(SimRuntime.coreSimulatorVersion ?? "not found")")
+    if SimRuntime.coreSimulatorVersion != nil {
+        for capability in SimRuntime.capabilities() { check(capability.name, capability.available) }
+        check("Input transport", !SimRuntime.needsNewHIDTransport, SimRuntime.needsNewHIDTransport ? "CoreSimulator 1155.4+ needs DTUHID, which simpane does not implement" : "legacy Indigo")
+        check("Simulators", !simulators.isEmpty, "\(simulators.filter(\.isBooted).count) booted of \(simulators.count)")
+    } else { note("Simulators", "Xcode not found; iOS is unavailable") }
+
+    print("\nAndroid")
+    let emulators = EmulatorRuntime.emulators()
+    if let sdk = EmulatorRuntime.installedSDK {
+        print("SDK: \(sdk.path)")
+        check("Emulator", EmulatorRuntime.emulatorPath != nil, EmulatorRuntime.emulatorPath ?? "not found in the SDK")
+        check("adb", EmulatorRuntime.adbPath != nil, EmulatorRuntime.adbPath ?? "install Android SDK Platform-Tools")
+        check("Virtual devices", !emulators.isEmpty, "\(emulators.filter(\.isRunning).count) running of \(emulators.count)")
+    } else { note("SDK", "not found (set ANDROID_HOME); Android is unavailable") }
+
+    let chosen = arguments.first.map { resolve($0) } ?? Devices.booted().first
+    if let device = chosen {
+        print("\n\(device.name)")
+        guard device.isBooted else { check("Running", false, "start it first"); exit(1) }
+        let host = device.open()
+        let source = host.makeScreen()
+        let state = Locked("no answer"), framed = Locked(false)
         source.onState = { reason in state.set(reason ?? "connected") }
-        source.start(); Thread.sleep(forTimeInterval: 1.5)
-        let connected = source.current() != nil
-        check("Screen of \(device.name)", connected, state.get())
+        source.onChange = { framed.set(true) }
+        source.start()
+        let deadline = Date().addingTimeInterval(3)
+        while !source.hasFrame, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+        check("Screen", source.hasFrame, source.hasFrame ? "connected" : state.get())
         source.stop()
-        check("Input to \(device.name)", (try? SimHID(udid: device.udid)) != nil)
+        switch host.makeInput() {
+        case .success(let input):
+            // A key up for a key nobody holds changes nothing on either platform.
+            check("Input", input.key(usage: 0xe1, down: false), "")
+            if let android = input as? AndroidInput {
+                if android.keysThroughShell { note("Keyboard input", "off in this virtual device (hw.keyboard=no): keys go through adb, a few hundred ms per batch. Turn on \"Enable keyboard input\" in Android Studio's Device Manager for faster typing") }
+                else { check("Keyboard input", true, "on") }
+            }
+        case .failure(let problem): check("Input", false, problem.description)
+        }
     }
     exit(ok ? 0 : 1)
 }
@@ -148,10 +189,10 @@ func runRecord(_ arguments: [String]) {
     let (positional, options) = parse(arguments, flags: [])
     guard let output = options["output"] else { fail("record needs --output FILE (.mp4, .mov or .gif)") }
     let device = resolve(positional.first)
-    guard device.isBooted else { fail("\(device.name) is \(device.state.lowercased()). Boot it first.") }
+    guard device.isBooted else { fail("\(device.name) is not running. Start it first.") }
     var duration: Double?
     if let value = options["duration"] { guard let seconds = Double(value), seconds > 0 else { fail("--duration must be a positive number of seconds") }; duration = seconds }
-    do { try Recording.run(udid: device.udid, duration: duration, output: URL(fileURLWithPath: output)) } catch { fail("\(error)") }
+    do { try Recording.run(device: device.open(), duration: duration, output: URL(fileURLWithPath: output)) } catch { fail("\(error)") }
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())

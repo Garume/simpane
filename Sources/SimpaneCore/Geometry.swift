@@ -52,20 +52,50 @@ public enum FrameFinish: String, CaseIterable, Equatable, Sendable {
 
 /// An iPhone-style body drawn around the simulator screen, measured in display points.
 public struct DeviceFrame: Equatable, Sendable {
+    /// An iPhone (buttons on both sides, large corners) or a Pixel-like Android phone (buttons on the right, smaller corners).
+    public enum Style: String, Sendable { case iPhone, pixel }
     public let screenWidth: Double
     public let screenHeight: Double
     public var finish: FrameFinish
+    public let style: Style
+    /// Quarter turns counterclockwise from portrait, as Android counts its display rotation (1: the phone's top on the left).
+    public let turn: Int
     public static let bezel = 9.5, rim = 6.0, button = 3.0
-    public init(screenWidth: Double, screenHeight: Double, finish: FrameFinish = .graphite) {
-        self.screenWidth = screenWidth; self.screenHeight = screenHeight; self.finish = finish
+    public init(screenWidth: Double, screenHeight: Double, finish: FrameFinish = .graphite, style: Style = .iPhone, turn: Int = 0) {
+        self.screenWidth = screenWidth; self.screenHeight = screenHeight; self.finish = finish; self.style = style; self.turn = ((turn % 4) + 4) % 4
     }
+    /// On its side, the buttons stick out above and below rather than left and right.
+    public var sideways: Bool { turn % 2 == 1 }
     public var inset: Double { Self.bezel + Self.rim }
-    public var width: Double { screenWidth + 2 * (inset + Self.button) }
-    public var height: Double { screenHeight + 2 * inset }
-    public var screenX: Double { Self.button + inset }
-    public var screenY: Double { inset }
-    /// Close to modern Face ID iPhones: about 55 pt on a 402 pt wide screen.
-    public var screenRadius: Double { screenWidth * 0.137 }
+    public var width: Double { screenWidth + 2 * inset + (sideways ? 0 : 2 * Self.button) }
+    public var height: Double { screenHeight + 2 * inset + (sideways ? 2 * Self.button : 0) }
+    public var screenX: Double { inset + (sideways ? 0 : Self.button) }
+    public var screenY: Double { inset + (sideways ? Self.button : 0) }
+    /// Close to modern Face ID iPhones: about 55 pt on a 402 pt wide screen; Pixels are rounder at the corners than old Androids but less than iPhones.
+    public var screenRadius: Double { min(screenWidth, screenHeight) * (style == .iPhone ? 0.137 : 0.095) }
+    /// The body without its buttons, in frame points.
+    public var body: (x: Double, y: Double, width: Double, height: Double) {
+        sideways ? (0, Self.button, width, height - 2 * Self.button) : (Self.button, 0, width - 2 * Self.button, height)
+    }
+
+    /// The side buttons, in frame points, as rectangles sticking out of the body.
+    public var buttons: [(x: Double, y: Double, width: Double, height: Double)] {
+        // Laid out upright first: the phone's own width and height, buttons as (side, top fraction, length fraction).
+        let portraitWidth = sideways ? height : width, portraitHeight = sideways ? width : height
+        let depth = Self.button + Self.rim + 1
+        let layout: [(right: Bool, top: Double, length: Double)] = style == .iPhone
+            ? [(false, 0.165, 0.035), (false, 0.225, 0.07), (false, 0.31, 0.07), (true, 0.255, 0.11)]
+            : [(true, 0.2, 0.065), (true, 0.31, 0.13)]
+        return layout.map { button in
+            let r = (x: button.right ? portraitWidth - depth : 0, y: portraitHeight * button.top, width: depth, height: portraitHeight * button.length)
+            switch turn {
+            case 1: return (r.y, portraitWidth - r.x - r.width, r.height, r.width)
+            case 2: return (portraitWidth - r.x - r.width, portraitHeight - r.y - r.height, r.width, r.height)
+            case 3: return (portraitHeight - r.y - r.height, r.x, r.height, r.width)
+            default: return r
+            }
+        }
+    }
 }
 
 public struct PixelRect: Equatable, Sendable {

@@ -205,11 +205,13 @@ extension Viewer {
             deadlines.append(flash.at + 0.18)
             return true
         }
-        return Sidebar.actions.map { action in
+        let android = device.platform == .android
+        return Sidebar.actions(device: host.buttons).map { action in
             var button: Sidebar.Button
             switch action {
             case .home: button = .init(action: action, symbol: "house", label: "Home", dimmed: readOnly)
-            case .lock: button = .init(action: action, symbol: "lock", label: "Lock", dimmed: readOnly)
+            case .lock: button = .init(action: action, symbol: android ? "power" : "lock", label: android ? "Power" : "Lock", dimmed: readOnly)
+            case .back: button = .init(action: action, symbol: "chevron.backward", label: "Back", dimmed: readOnly)
             case .reload: button = .init(action: action, symbol: "arrow.clockwise", label: "Reload", dimmed: readOnly)
             case .screenshot: button = .init(action: action, symbol: "camera", label: "Shot")
             case .record:
@@ -256,8 +258,8 @@ extension Viewer {
             anchor = headerAnchor(.more)
         } else if let items = menu {
             let rows = items.isEmpty ? [Card.Row(title: "Loading…", enabled: false)]
-                : items.map { Card.Row(title: $0.name, detail: "\($0.deviceType) · \($0.runtime)", checked: $0.udid == device.udid, live: true, action: .select($0.udid)) }
-            card = Card(title: "Booted simulators", rows: rows, selected: items.isEmpty ? nil : menuIndex,
+                : items.map { Card.Row(title: $0.name, detail: "\($0.deviceType) · \($0.runtime)", checked: $0.configKey == device.configKey, live: true, action: .select($0.configKey)) }
+            card = Card(title: "Running devices", rows: rows, selected: items.isEmpty ? nil : menuIndex,
                         hint: [keys("↑↓", "choose"), keys("⏎", "open"), keys("esc", "close")])
             anchor = headerAnchor(.device)
         } else if let picker {
@@ -265,7 +267,7 @@ extension Viewer {
                         selected: picker.index, hint: [keys("↑↓", "try"), keys("⏎", "keep"), keys("esc", "undo")])
             anchor = headerAnchor(.device)
         } else if let tools {
-            card = Card(title: "Simulator tools", rows: toolList().map { Card.Row(title: $0.name, detail: $0.detail, enabled: $0.enabled, action: .tool($0.tool)) },
+            card = Card(title: device.platform == .ios ? "Simulator tools" : "Emulator tools", rows: toolList().map { Card.Row(title: $0.name, detail: $0.detail, enabled: $0.enabled, action: .tool($0.tool)) },
                         selected: tools, hint: [keys("↑↓", "choose"), keys("⏎", "apply"), keys("esc", "close")])
             anchor = sidebarAnchor(.tools)
         } else if showStats {
