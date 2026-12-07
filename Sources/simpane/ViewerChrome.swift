@@ -7,8 +7,22 @@ import SimpaneCore
 
 extension Viewer {
     func drawChrome() {
+        // After a clear the whole redraw is one synchronized update: keep the render thread's frames out of the middle.
+        if pendingClear { writer.exclusively { drawChromeNow() } } else { drawChromeNow() }
+    }
+
+    private func drawChromeNow() {
         chromeDirty = false; chromeDeadline = nil
-        guard ready, let v = viewport else { return }
+        guard ready, let v = viewport else {
+            if pendingClear { pendingClear = false; writer.write("\u{1b}[0m\u{1b}[H\u{1b}[J") }
+            return
+        }
+        // Erase and redraw in one synchronized update, so the pane never shows the text half gone.
+        // ESC[J, unlike ESC[2J, leaves the kitty images alone.
+        let clearing = pendingClear, repaint = repaintImages
+        pendingClear = false; repaintImages = false
+        if clearing { writer.write("\u{1b}[?2026h\u{1b}[0m\u{1b}[H\u{1b}[J") }
+        defer { if clearing { writer.write("\u{1b}[?2026l") } }
         let now = uptime(), frames = renderer?.framesDrawn ?? 0
         var deadlines: [Double] = []
         if now - fpsSample.at >= 1 {
@@ -47,7 +61,7 @@ extension Viewer {
                 else { bar.lamp = .idle; bar.state = "IDLE" }
             }
             bar.hovered = hover.header
-            if bar != drawnHeader {
+            if bar != drawnHeader || repaint {
                 let palette = Theme.palette
                 uploader.show(id: Self.headerImageID, z: -1_073_741_826, column: 1, row: 1, width: bar.width, height: bar.height) {
                     HeaderArtist.draw(bar, palette: palette, into: $0)
@@ -90,7 +104,7 @@ extension Viewer {
             var bar = geometry
             bar.buttons = sidebarButtons(now: now, deadlines: &deadlines)
             bar.hovered = hover.sidebar
-            if bar != drawnSidebar {
+            if bar != drawnSidebar || repaint {
                 let palette = Theme.palette
                 uploader.show(id: Self.sidebarImageID, z: -1_073_741_826, column: bar.column, row: bar.row, width: bar.width, height: bar.height) {
                     SidebarArtist.draw(bar, palette: palette, into: $0)
@@ -107,7 +121,7 @@ extension Viewer {
         // The open panel, as a card beside its button or under the header.
         if var card = currentCard(viewport: v) {
             card.hovered = hover.card
-            if card != drawnCard {
+            if card != drawnCard || repaint {
                 let palette = Theme.palette
                 uploader.show(id: Self.cardImageID, z: -1_000_000, column: card.column, row: card.row, width: card.width, height: card.height) {
                     CardArtist.draw(card, palette: palette, into: $0)
@@ -124,7 +138,7 @@ extension Viewer {
             let screen = v.screenRect
             let rect = CGRect(x: (v.column - 1) * v.cellWidth + screen.x, y: (v.row - 1) * v.cellHeight + screen.y, width: screen.width, height: screen.height)
             let toast = Toast(text: latest.text, ok: latest.ok).placed(screen: rect, gridWidth: cols * v.cellWidth, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
-            if toast != drawnToast {
+            if toast != drawnToast || repaint {
                 let palette = Theme.palette
                 uploader.show(id: Self.toastImageID, z: -999_999, column: toast.column, row: toast.row, width: toast.width, height: toast.height) {
                     Toast.draw(toast, palette: palette, into: $0)

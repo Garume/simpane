@@ -86,6 +86,8 @@ final class Viewer {
 
     // Chrome.
     var chromeDirty = true, chromeDeadline: Double?
+    /// The next chrome draw erases the old text first and uploads every chrome image again.
+    var pendingClear = false, repaintImages = false
     var previousChrome = ""
     var hits: [Hit] = []
     var flash: (action: Action, at: Double)?
@@ -381,8 +383,10 @@ final class Viewer {
         let palette = Palette.matching(background: background)
         if palette != Theme.palette { Theme.palette = palette; previousChrome = "" }
         if clear || resized {
-            writer.write("\u{1b}[0m\u{1b}[2J"); previousChrome = ""; drawnSidebar = nil; drawnHeader = nil; drawnCard = nil; drawnToast = nil
-            // Clearing the screen also removes the images.
+            // Not ESC[2J: that also deletes every image, and the phone stays blank until the renderer's next frame,
+            // which is what made resizing flicker. The text is erased in drawChrome, in the same synchronized
+            // update that redraws it; the images stay where they are until their replacements arrive.
+            pendingClear = true; repaintImages = true; previousChrome = ""
             renderer?.invalidate()
         }
         viewport = next
