@@ -5,7 +5,7 @@ import SimpaneCore
 /// The bar across the top, drawn as one image: the simulator on the left, what it is doing on the right.
 struct HeaderBar: Equatable {
     enum Part: Equatable { case device, detail, viewOnly, recording, state, more, quit }
-    enum Lamp: Equatable { case live, idle, busy }
+    enum Lamp: Equatable { case live, idle, busy, off }
 
     let width: Int, height: Int
     let cellWidth: Int, cellHeight: Int
@@ -118,7 +118,7 @@ enum HeaderArtist {
                 let lamp: UInt32 = bar.lamp == .live ? p.green : bar.lamp == .busy ? p.accent : p.faint
                 paint.circle(center: CGPoint(x: rect.minX + fs * 0.4, y: rect.midY), radius: fs * 0.26, lamp)
                 let state = Label(string: bar.state, size: fs * 0.92, style: bar.lamp == .busy ? .medium : .semibold)
-                paint.text(state, x: rect.minX + fs * 1.3, midY: rect.midY, bar.lamp == .idle ? p.muted : p.text)
+                paint.text(state, x: rect.minX + fs * 1.3, midY: rect.midY, bar.lamp == .idle || bar.lamp == .off ? p.muted : p.text)
                 if !bar.stateNumber.isEmpty {
                     paint.text(Label(string: bar.stateNumber, size: fs * 0.92, style: .digits), x: rect.minX + fs * 1.75 + state.width, midY: rect.midY, p.muted)
                 }

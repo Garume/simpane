@@ -54,7 +54,7 @@ t.send(b"\x1b"); time.sleep(0.3)
 print("tools panel closed:", "Simulator tools" not in t.words())
 t.send(b"\x10"); time.sleep(1.0); device = next(line.split(" (")[0].strip() for line in subprocess.run(["xcrun", "simctl", "list", "devices"], capture_output=True, text=True).stdout.splitlines() if udid in line)
 menu = t.words()
-step_ok = "Booted simulators" in menu and sum(1 for line in menu.split("\n")[1:] if device in line) >= 1
+step_ok = "Devices" in menu and sum(1 for line in menu.split("\n")[1:] if device in line) >= 1
 results.append(("simulator menu", step_ok)); print("simulator menu lists this device (%s):" % device, step_ok); t.send(b"\x1b"); time.sleep(0.3)
 t.send(b"\x06"); time.sleep(0.4); print("frame picker shown:", "Cosmic Orange" in t.words())
 bodies = sum(1 for c in t.commands if c.get("i") == "1" and c.get("a") == "T")

@@ -32,6 +32,9 @@ public final class ScreenSource: @unchecked Sendable {
     private var recheckGeneration: UInt64 = 0
     private var expected: (width: Int, height: Int)?
     private var running = false, connected = false, retryScheduled = false
+    /// Failed attempts since the last connection. A shut down simulator is retried less often:
+    /// its boot arrives as a device notification anyway.
+    private var failures = 0
 
     /// New pixels are available. Called on the capture queue; do no work here, just wake the reader.
     public var onChange: (@Sendable () -> Void)?
@@ -72,6 +75,7 @@ public final class ScreenSource: @unchecked Sendable {
 
     private func fail(_ reason: String) {
         disconnect()
+        failures += 1
         onState?(reason)
         scheduleRetry()
     }
@@ -79,7 +83,7 @@ public final class ScreenSource: @unchecked Sendable {
     private func scheduleRetry() {
         guard running, !retryScheduled else { return }
         retryScheduled = true
-        queue.asyncAfter(deadline: .now() + 1) { [self] in
+        queue.asyncAfter(deadline: .now() + (failures < 5 ? 1 : 3)) { [self] in
             retryScheduled = false
             if running, !connected { connect() }
         }
@@ -127,7 +131,7 @@ public final class ScreenSource: @unchecked Sendable {
         }
         resolveSurface()
         guard current() != nil else { return fail("Waiting for the simulator's screen") }
-        connected = true
+        connected = true; failures = 0
         onState?(nil)
         onChange?()
     }

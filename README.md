@@ -69,9 +69,11 @@ simpane list                     # every simulator and Android virtual device
 simpane record --duration 30 --output demo.mp4   # .mp4, .mov or .gif
 ```
 
-simpane does not boot or create devices; boot a simulator first with Xcode, `xcrun simctl boot` or
-whatever manages your simulators, and start an emulator with Android Studio or `emulator -avd NAME`
-(`-no-window` works too, so the emulator's own window stays out of the way).
+simpane does not create devices. It shows one that is already running, booted with Xcode, `xcrun simctl boot`,
+Android Studio or `emulator -avd NAME` (`-no-window` keeps the emulator's own window out of the way), or one that
+is off: `simpane view NAME` then says so and starts it when you press `⏎`. When a device shuts down while you
+watch, its last frame stays, dimmed, with the same `⏎` to start it again; a device started anywhere else comes
+back by itself.
 
 ### In the viewer
 
@@ -92,7 +94,8 @@ header's ⋯ button lists the same actions.
 | Key | Action |
 | --- | --- |
 | `⌃]` | Quit |
-| `⌃P` | Switch to another running simulator or emulator |
+| `⌃P` | Switch to another simulator or emulator; one that is off starts |
+| `⏎` | Start the device, while it is off |
 | `⌃B` / `⌃L` | Home / Lock (Power on Android) |
 | `esc` | Back (Android) |
 | `⌃S` / `⌃R` | Screenshot / start or stop recording (saved to the Desktop) |
@@ -188,6 +191,7 @@ swift build                 # debug build
 swift test                  # unit tests; no simulator needed
 tools/e2e.sh                # end-to-end suites against a throwaway simulator
 python3 tools/e2e_android.py .build/debug/simpane AVD OUT   # against a running emulator
+python3 tools/e2e_power.py .build/debug/simpane android:AVD OUT   # starting and stopping a throwaway emulator
 cd site && npm install && npm run dev   # the documentation site
 ```
 

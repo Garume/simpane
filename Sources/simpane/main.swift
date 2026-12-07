@@ -81,14 +81,14 @@ func resolve(_ name: String?) -> DeviceInfo {
     }
     if booted.count == 1 { return booted[0] }
     if let last = Config.load().lastDevice, let match = booted.first(where: { $0.configKey == last }) { return match }
-    if booted.isEmpty { fail("Nothing is running. Boot a simulator (xcrun simctl boot NAME) or start an emulator (emulator -avd NAME) first.") }
+    if booted.isEmpty { fail("Nothing is running. Open one by name and press ⏎ to start it (simpane view NAME; simpane list shows them), or boot it yourself first.") }
     fail("Several devices are running; say which one:\n" + booted.map { "  simpane view \"\($0.configKey)\"   # \($0.name)" }.joined(separator: "\n"))
 }
 
 func runView(_ arguments: [String]) {
     let (positional, options) = parse(arguments, flags: ["read-only", "focus", "stats", "no-color-convert"])
     let device = resolve(positional.first)
-    guard device.isBooted else { fail("\(device.name) is \(device.platform == .ios ? device.state.lowercased() : "not running"). \(device.platform == .ios ? "Boot it" : "Start it (emulator -avd \(device.id))") first.") }
+    // A device that is off opens too: the viewer says so and starts it on ⏎.
     if let direction = options["split"] {
         var command = [CommandLine.arguments[0].hasPrefix("/") ? CommandLine.arguments[0] : (Bundle.main.executablePath ?? "simpane"), "view", device.configKey]
         for (key, value) in options.sorted(by: { $0.key < $1.key }) where key != "split" { command += value == "true" ? ["--\(key)"] : ["--\(key)", value] }

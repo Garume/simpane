@@ -26,11 +26,12 @@ final class TouchClock: @unchecked Sendable {
 /// The interactive viewer. All of its state belongs to the main thread, which sleeps in `poll`
 /// until the terminal sends something or another thread posts work.
 final class Viewer {
-    enum Link: Equatable { case connecting(String), live, waiting(String) }
+    /// The screen's connection. `off` is a device that is shut down: nothing comes back until someone starts it.
+    enum Link: Equatable { case connecting(String), live, waiting(String), off }
     enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed }
     enum Action: Equatable {
         case menu, select(String), zoomOut, zoomFit, zoomActual, zoomIn, home, lock, screenshot, record, appearance, control
-        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back
+        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back, boot
     }
     struct Hit { let row: Int; let columns: ClosedRange<Int>; let action: Action }
     struct Activity { let at: Double; let text: String; let ok: Bool }
@@ -95,6 +96,8 @@ final class Viewer {
     var fps = 0.0, fpsSample = (frames: 0, at: 0.0)
     var firstFrameShown = false
     var menu: [DeviceInfo]?, menuIndex = 0
+    /// When the device was asked to start, until its screen comes back; and whether a check of its state is running.
+    var bootRequested: Double?, powerCheckRunning = false, powerCheckedAt = 0.0
     /// The actions menu (⋯ in the header), shown when the pane is too narrow for the side bar.
     var moreIndex: Int?
     var picker: (original: FrameFinish, index: Int)?
@@ -251,6 +254,7 @@ final class Viewer {
         device = info
         host = info.open()
         link = .connecting("Connecting to the \(info.platform.deviceWord)")
+        bootRequested = nil; powerCheckedAt = 0
         firstFrameShown = false; fps = 0; fpsSample = (0, uptime()); frameTurn = 0
         let source = host.makeScreen()
         switch host.makeInput() {
@@ -273,8 +277,8 @@ final class Viewer {
             if let sent = clock.take() { let elapsed = uptime() - sent; metrics.update { $0.touchToChange.add(elapsed) } }
             renderer?.noteChange()
         }
-        source.onState = { [weak self, weak renderer] reason in
-            if reason == nil { input?.reconnect() } else { renderer?.noteDisconnected() }
+        source.onState = { [weak self] reason in
+            if reason == nil { input?.reconnect() }
             self?.post { self?.sourceState(reason, id: id) }
         }
         // Wake the UI for the first frame and whenever frames start flowing again, not for every frame.
@@ -311,16 +315,46 @@ final class Viewer {
     func sourceState(_ reason: String?, id: String) {
         guard id == device.id else { return }
         if let reason {
-            if case .waiting(let previous) = link, previous == reason { return }
             if link == .live { note(reason, ok: false) }
-            link = .waiting(reason); firstFrameShown = false
+            // Once asked to start, say so until the screen is back, whatever the screen's own reasons are.
+            // Off stays off until the device's own state says otherwise (checkPower).
+            let shown = bootRequested != nil ? startingText : reason
+            if link != .off, link != .waiting(shown) { link = .waiting(shown); firstFrameShown = false; chromeDirty = true }
+            checkPower()
         } else {
-            if case .waiting = link { note("\(device.platform == .ios ? "Simulator" : "Emulator") is back", ok: true) }
-            link = .live
+            switch link {
+            case .waiting, .off: note("\(device.platform == .ios ? "Simulator" : "Emulator") is back", ok: true)
+            default: break
+            }
+            link = .live; bootRequested = nil
             if let info = host.refreshedInfo() { device = info }
             relayout()
+            chromeDirty = true
         }
-        chromeDirty = true
+        renderer?.setVeiled(link != .live)
+    }
+
+    /// The screen is gone: find out whether the device is off, or only on its way (booting, restarting).
+    /// The screen's own retries call this about once a second, then less often.
+    func checkPower() {
+        let now = uptime()
+        guard !powerCheckRunning, now - powerCheckedAt >= 1 else { return }
+        powerCheckRunning = true; powerCheckedAt = now
+        let host = host, id = device.id
+        background({ host.refreshedInfo() }) { [weak self] result in
+            guard let self else { return }
+            self.powerCheckRunning = false
+            guard id == self.device.id, self.link != .live, case .success(let info) = result else { return }
+            // Asked to start a moment ago: it is not off, it is starting, even before it says so.
+            let starting = self.bootRequested.map { uptime() - $0 < 90 } ?? false
+            // A device that no longer exists is as good as off.
+            if info?.isOff ?? true, !starting {
+                if self.link != .off { self.link = .off; self.firstFrameShown = false; self.chromeDirty = true }
+            } else if self.link == .off {
+                self.link = .waiting(starting ? self.startingText : "\(self.device.name) is starting"); self.chromeDirty = true
+            }
+            self.renderer?.setVeiled(self.link != .live)
+        }
     }
 
     // MARK: Layout
@@ -520,6 +554,7 @@ final class Viewer {
         case "ctrl+g": focus.toggle(); relayout(clear: true); note(focus ? "Focus mode · ⌃G shows the menus" : "Menus shown · ⌃G for focus mode", ok: true)
         // Android has no Escape habit; its Back button is what Escape means there.
         case "escape" where device.platform == .android: perform(.back)
+        case "return" where link == .off: perform(.boot)
         default:
             guard let usage = HIDKeys.usage(forKey: key) else { return }
             guard !readOnly else { note("View only — select Enable control to interact", ok: false); return }

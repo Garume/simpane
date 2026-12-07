@@ -34,6 +34,29 @@ enum Shell {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// Starts a program in a session of its own, with no terminal, and does not wait for it: it keeps running
+    /// after simpane quits or its pane closes.
+    ///
+    /// A shell starts it in the background and exits at once, so the program's parent is launchd, not us. As
+    /// our own child it would linger as a zombie after quitting, and look alive to `kill(pid, 0)` until we exit.
+    static func spawnDetached(_ executable: String, _ arguments: [String]) throws {
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        for descriptor: Int32 in [0, 1, 2] { posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", descriptor == 0 ? O_RDONLY : O_WRONLY, 0) }
+        let argv = (["sh", "-c", "\"$0\" \"$@\" &", executable] + arguments).map { strdup($0) } + [nil]
+        defer { for pointer in argv { free(pointer) } }
+        var pid: pid_t = 0
+        let status = posix_spawn(&pid, "/bin/sh", &actions, &attributes, argv, environ)
+        guard status == 0 else { throw Failure("Cannot start \(URL(fileURLWithPath: executable).lastPathComponent): \(String(cString: strerror(status)))") }
+        var exit: Int32 = 0
+        waitpid(pid, &exit, 0)
+    }
+
     @discardableResult
     static func simctl(_ arguments: [String], input: Data? = nil, timeout: Double = 30) throws -> String {
         try run("/usr/bin/xcrun", ["simctl"] + arguments, input: input, timeout: timeout)

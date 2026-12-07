@@ -61,8 +61,10 @@ simpane list                     # シミュレータと Android 仮想デバイ
 simpane record --duration 30 --output demo.mp4   # .mp4、.mov、.gif
 ```
 
-simpane はデバイスの作成や起動はしません。シミュレータは Xcode や `xcrun simctl boot` などで、エミュレータは
-Android Studio か `emulator -avd NAME` で先に起動してください（`-no-window` を付けるとエミュレータ自身のウィンドウを出さずに済みます）。
+simpane はデバイスを作成しません。Xcode や `xcrun simctl boot`、Android Studio や `emulator -avd NAME` で起動済みのデバイス
+（`-no-window` を付けるとエミュレータ自身のウィンドウを出さずに済みます）のほか、止まっているデバイスも開けます。
+`simpane view NAME` で開くと止まっていることを表示し、`⏎` で起動します。見ている途中でデバイスが落ちたときは、最後の画面を
+暗くして残し、同じく `⏎` で起動し直せます。ほかの場所で起動した場合は自動で表示が戻ります。
 
 ### ビューアの操作
 
@@ -81,7 +83,8 @@ iPhone の右には大きなボタンが縦に並んでいます。ホーム、�
 | キー | 動作 |
 | --- | --- |
 | `⌃]` | 終了 |
-| `⌃P` | 起動中の別のシミュレータ・エミュレータに切り替え |
+| `⌃P` | 別のシミュレータ・エミュレータに切り替え（止まっているものは起動） |
+| `⏎` | 止まっているデバイスを起動 |
 | `⌃B` / `⌃L` | ホーム / ロック（Android では電源） |
 | `esc` | 戻る（Android） |
 | `⌃S` / `⌃R` | スクリーンショット / 録画の開始・停止（デスクトップに保存） |
@@ -160,6 +163,7 @@ swift build                 # デバッグビルド
 swift test                  # 単体テスト（シミュレータ不要）
 tools/e2e.sh                # 使い捨てのシミュレータで通しテスト
 python3 tools/e2e_android.py .build/debug/simpane AVD OUT   # 起動中のエミュレータで通しテスト
+python3 tools/e2e_power.py .build/debug/simpane android:AVD OUT   # 使い捨てのエミュレータで起動・停止のテスト
 ```
 
 `tools/e2e.sh` は新しい iPhone シミュレータを作り、Ghostty の代役をする疑似端末（`tools/fake_terminal.py`）の上で

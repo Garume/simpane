@@ -12,6 +12,8 @@ struct Card: Equatable {
         var checked = false
         var enabled = true
         var live = false
+        /// A device that is off: a grey dot where a running one has a green one.
+        var stopped = false
         var action: Viewer.Action?
     }
     enum Anchor: Equatable {
@@ -60,7 +62,7 @@ struct Card: Equatable {
         // Width: the widest row, within the grid.
         let rowWidths = rows.map { row -> CGFloat in
             var w = Label(string: row.title, size: fs, style: .medium).width + card.side * 2
-            if row.swatch != nil || row.live { w += fs * 1.5 }
+            if row.swatch != nil || row.live || row.stopped { w += fs * 1.5 }
             if !row.detail.isEmpty { w += fs * 2 + Label(string: row.detail, size: fs * 0.92, style: digits ? .digits : .regular).width }
             if row.checked || rows.contains(where: \.checked) { w += fs * 1.6 }
             return w
@@ -153,8 +155,8 @@ enum CardArtist {
                 paint.circle(center: CGPoint(x: x + fs * 0.45, y: rect.midY), radius: fs * 0.45, p.border)
                 paint.circle(center: CGPoint(x: x + fs * 0.45, y: rect.midY), radius: fs * 0.45 - 1.5, swatch)
                 x += fs * 1.5
-            } else if row.live {
-                paint.circle(center: CGPoint(x: x + fs * 0.3, y: rect.midY), radius: fs * 0.24, p.green)
+            } else if row.live || row.stopped {
+                paint.circle(center: CGPoint(x: x + fs * 0.3, y: rect.midY), radius: fs * 0.24, row.live ? p.green : p.faint)
                 x += fs * 1.1
             }
             let selected = index == card.selected

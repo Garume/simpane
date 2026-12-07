@@ -12,6 +12,7 @@ extension Viewer {
         case .frames: picker == nil ? openFramePicker() : closeFramePicker(keep: true)
         case .pickFrame(let option): previewFrame(option)
         case .select(let key): closePanels(); switchDevice(to: key)
+        case .boot: if link == .off { startDevice() }
         case .zoomOut: setZoom(Self.zoomSteps.last(where: { $0 < zoom - 0.001 }) ?? 0.3)
         case .zoomIn: setZoom(Self.zoomSteps.first(where: { $0 > zoom + 0.001 }) ?? 4)
         case .zoomFit: setZoom(1, resetPan: true)
@@ -48,8 +49,11 @@ extension Viewer {
 
     func controlAllowed() -> Bool {
         if readOnly { note("View only — select Enable control to interact", ok: false); return false }
-        if case .waiting(let message) = link { note(message, ok: false); return false }
-        return true
+        switch link {
+        case .waiting(let message): note(message, ok: false); return false
+        case .off: note("\(offText) · ⏎ to \(startWord.lowercased()) it", ok: false); return false
+        default: return true
+        }
     }
 
     /// The Home button. If nothing moved after it, the simulator ignored the button (Xcode 26 can), so bring the home screen forward.
@@ -68,7 +72,8 @@ extension Viewer {
     }
 
     func switchDevice(to key: String) {
-        guard key != device.configKey, let info = Devices.find(key: key) else { return }
+        if key == device.configKey { if link == .off { startDevice() }; return }
+        guard let info = Devices.find(key: key) else { return }
         stopRecording()
         if logTail != nil { toggleLogs() }
         zoom = 1; pan = (0.5, 0.5); dark = nil; statusBarClean = nil; textSize = nil; locationIndex = nil
@@ -76,6 +81,29 @@ extension Viewer {
         attach(info)
         refreshAppearance()
         note("switched to \(info.name)", ok: true)
+        // Picked from the list while off: that is a request to start it.
+        if info.isOff { startDevice() }
+    }
+
+    // MARK: Power
+
+    /// "boot" for a simulator, "start" for an emulator: the words each one's own tools use.
+    var startWord: String { device.platform == .ios ? "Boot" : "Start" }
+    var startingText: String { "\(device.platform == .ios ? "Booting" : "Starting") \(device.name)…" }
+    var offText: String { "\(device.name) is \(device.platform == .ios ? "shut down" : "not running")" }
+
+    /// Starts the device. The screen comes back by itself once it is up.
+    func startDevice() {
+        bootRequested = uptime()
+        link = .waiting(startingText); chromeDirty = true
+        renderer?.setVeiled(true)
+        let host = host, id = device.id
+        background({ try host.boot() }) { [weak self] result in
+            guard let self, id == self.device.id, case .failure(let error) = result else { return }
+            self.bootRequested = nil
+            self.note("Cannot \(self.startWord.lowercased()) \(self.device.name): \(error)", ok: false)
+            if self.link != .live { self.link = .off; self.chromeDirty = true }
+        }
     }
 
     func screenshot() {
@@ -132,7 +160,8 @@ extension Viewer {
         if picker != nil { closeFramePicker(keep: true) }
         if tools != nil || moreIndex != nil { closePanels() }
         menu = []; menuIndex = 0
-        background({ Devices.booted() }) { [weak self] result in
+        // Every device, the stopped ones too: picking one starts it.
+        background({ Devices.all() }) { [weak self] result in
             guard let self, self.menu != nil, let items = try? result.get() else { return }
             self.menu = items; self.menuIndex = items.firstIndex(where: { $0.configKey == self.device.configKey }) ?? 0
             self.chromeDirty = true
