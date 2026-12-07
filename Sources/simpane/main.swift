@@ -126,7 +126,7 @@ func runList() {
     }
     if !emulators.isEmpty { print((simulators.isEmpty ? "" : "\n") + "Android emulators") }
     for emulator in emulators {
-        print("\(emulator.isRunning ? "●" : "○") \(emulator.name)  android:\(emulator.avd)  \(emulator.deviceType) · \(emulator.runtime) · \(emulator.isRunning ? "Running (\(emulator.running!.serial))" : "Stopped")")
+        print("\(emulator.isRunning ? "●" : "○") \(emulator.name)  android:\(emulator.avd)  \(emulator.deviceType) · \(emulator.runtime) · \(emulator.isRunning ? "Running" + (emulator.serial.map { " (\($0))" } ?? "") : "Stopped")")
     }
     if simulators.isEmpty && emulators.isEmpty { print("No simulators or Android virtual devices found.") }
 }
