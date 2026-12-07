@@ -304,6 +304,12 @@ class FakeTerminal:
         elif final == "J" and params == "2":
             with self.lock:
                 self.grid.clear(); self.images.clear()
+        elif final == "J" and params in ("", "0"):
+            # Erase below the cursor. Like Ghostty, this leaves the kitty images alone.
+            with self.lock:
+                row, column = self.cursor
+                for key in [k for k in self.grid if k[0] > row or (k[0] == row and k[1] >= column)]:
+                    del self.grid[key]
         elif final == "K" and params == "2":
             with self.lock:
                 row = self.cursor[0]
