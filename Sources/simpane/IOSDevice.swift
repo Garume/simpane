@@ -17,6 +17,11 @@ final class IOSDevice: Device {
         catch { return .failure(Failure(SimRuntime.needsNewHIDTransport ? "this Xcode needs a newer simpane" : "the simulator is not reachable")) }
     }
     func refreshedInfo() -> DeviceInfo? { SimRuntime.simulator(udid: udid).map(DeviceInfo.init) }
+    func boot() throws {
+        do { try Shell.simctl(["boot", udid], timeout: 120) }
+        // Already booted (someone else was quicker) is what we wanted.
+        catch let error as Failure where error.description.contains("current state: Booted") {}
+    }
 
     var buttons: [Viewer.Action] { [.home, .lock, .reload] }
     var tools: Set<Viewer.Tool> { [.reload, .devMenu, .shake, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed] }

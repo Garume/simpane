@@ -35,8 +35,8 @@ simctl("io", udid, "screenshot", "--type=png", out + "-typing.png")
 frames = t.frames
 simctl("shutdown", udid); time.sleep(2.5)
 text = t.words() + t.header()
-check("shows that it is waiting after shutdown", "Waiting for the simulator" in text or "Simulator shut down" in text, t.header())
-check("the last frame is taken off the screen", t.screen_image() is None)
+check("shows that it is off after shutdown", "OFF" in t.header() and "is shut down" in text, t.header())
+check("the last frame stays, dimmed", t.screen_image() is not None and 7 in t.images)
 simctl("boot", udid); simctl("bootstatus", udid, "-b", timeout=120)
 came_back = False
 for _ in range(100):

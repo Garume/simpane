@@ -9,11 +9,12 @@ import Screenshot from '../../../components/Screenshot.astro';
 
 ## The header
 
-The bar across the top shows the simulator's name — click it, or press `⌃P`, to switch to another booted
-simulator — and its model and iOS version. On the right:
+The bar across the top shows the simulator's name — click it, or press `⌃P`, to switch to another simulator
+(one that is off starts) — and its model and iOS version. On the right:
 
 - the stream's state: a green lamp and **LIVE** with the frame rate, a grey lamp and **IDLE** when nothing is
-  changing, or an amber lamp while connecting or waiting for the simulator to boot;
+  changing, an amber lamp while connecting or waiting for the simulator to boot, or a grey lamp and **OFF** when
+  it is shut down;
 - **VIEW ONLY** when input is off;
 - **● REC** and the elapsed time while recording. The header's bottom edge turns red as well.
 
@@ -76,3 +77,19 @@ the phone and ⌥-scrolling scrolls the app.
 
 `--read-only`, or the **Control** button, turns input off: clicks, scrolls and keys are ignored and the
 header shows **VIEW ONLY**. Use it to watch a simulator that something else is driving.
+
+## When the device is off
+
+A simulator that shuts down, or an emulator that quits, leaves its last frame on the phone, dimmed, with its
+state under it and what you can do:
+
+- `⏎`, or a click on **⏎ Boot** (**⏎ Start** for an emulator), starts it again. A simulator boots with
+  `xcrun simctl boot`; an emulator starts with `emulator -avd NAME -no-window` in a session of its own, so it keeps
+  running after simpane quits.
+- `⌃P` switches to another device. The list has the ones that are off too; picking one starts it.
+- `⌃]` quits.
+
+A device started anywhere else, with Xcode, `simctl` or Android Studio, comes back by itself. While it is off
+simpane looks for it every few seconds and otherwise does nothing.
+
+`simpane view NAME` opens a device that is off the same way.

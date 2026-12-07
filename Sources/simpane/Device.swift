@@ -24,6 +24,8 @@ struct DeviceInfo: Equatable, Sendable {
     let pixelWidth: Int, pixelHeight: Int
     let scale: Double
     var isBooted: Bool { state == "Booted" }
+    /// Shut down, or on its way there: nothing will come back until someone starts it.
+    var isOff: Bool { state == "Shutdown" || state == "Shutting Down" }
     /// Unique across platforms: a simulator's UDID, or android:AVD. Also what `simpane view` accepts.
     var configKey: String { platform == .ios ? id : "android:\(id)" }
 
@@ -161,6 +163,8 @@ protocol Device: AnyObject {
     var keyboardLayout: KeyboardLayout? { get }
     /// Re-reads the device's description (its state after a reboot, or a rotated screen).
     func refreshedInfo() -> DeviceInfo?
+    /// Starts a device that is off. Returns once it is on its way; the screen connects by itself when it is up.
+    func boot() throws
 }
 
 extension ScreenRecording {

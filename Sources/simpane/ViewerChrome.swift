@@ -42,6 +42,7 @@ extension Viewer {
             }
             switch link {
             case .connecting(let text), .waiting(let text): bar.lamp = .busy; bar.state = text
+            case .off: bar.lamp = .off; bar.state = "OFF"
             case .live:
                 if fps >= 0.5 { bar.lamp = .live; bar.state = "LIVE"; bar.stateNumber = "\(Int(fps.rounded())) fps" }
                 else { bar.lamp = .idle; bar.state = "IDLE" }
@@ -63,18 +64,33 @@ extension Viewer {
         let screenCells = v.screenCells
         let splashRow = screenCells.row + screenCells.rows / 2 - 1
         if frames == 0 || link != .live {
-            let message: String
+            var lines: [[Span]]
+            // What a click on each part of a line does, by its offset in the line's cells.
+            var actions: [Int: [(columns: Range<Int>, action: Action)]] = [:]
             switch link {
-            case .connecting(let text), .waiting(let text): message = text
-            case .live: message = "Waiting for the first frame"
+            case .off:
+                // Nothing is coming: no spinner, and what can be done about it.
+                let start = "⏎ \(startWord)", devices = "⌃P Devices", quit = "⌃] Quit", gap = "   "
+                lines = [[Span(Glyphs.idle, Theme.faint)], [Span(offText, Theme.text)],
+                         [Span(start, Theme.accent), Span(gap), Span(devices, Theme.muted), Span(gap), Span(quit, Theme.muted)]]
+                let startEnd = start.count, devicesStart = startEnd + gap.count
+                actions[2] = [(0..<startEnd, .boot), (devicesStart..<(devicesStart + devices.count), .menu)]
+            case .connecting(let text), .waiting(let text):
+                deadlines.append(now + 0.08)
+                lines = [[Span(spin, Theme.accent)], [Span(text, Theme.text)], [Span(device.name, Theme.faint)]]
+            case .live:
+                deadlines.append(now + 0.08)
+                lines = [[Span(spin, Theme.accent)], [Span("Waiting for the first frame", Theme.text)], [Span(device.name, Theme.faint)]]
             }
-            deadlines.append(now + 0.08)
-            let lines: [[Span]] = [[Span(spin, Theme.accent)], [Span(message, Theme.text)], [Span(device.name, Theme.faint)]]
             if screenCells.columns > 4 {
                 for (offset, line) in lines.enumerated() {
                     let fittedLine = line.truncated(screenCells.columns)
                     let pad = max(0, (screenCells.columns - fittedLine.width) / 2)
                     output += Box.line(column: screenCells.column, row: splashRow + offset, width: screenCells.columns, [Span(String(repeating: " ", count: pad))] + fittedLine)
+                    for part in actions[offset] ?? [] where part.columns.upperBound <= fittedLine.width {
+                        let first = screenCells.column + pad + part.columns.lowerBound
+                        hits.append(Hit(row: splashRow + offset, columns: first...(first + part.columns.count - 1), action: part.action))
+                    }
                 }
             }
             firstFrameShown = false
@@ -244,8 +260,9 @@ extension Viewer {
             anchor = headerAnchor(.more)
         } else if let items = menu {
             let rows = items.isEmpty ? [Card.Row(title: "Loading…", enabled: false)]
-                : items.map { Card.Row(title: $0.name, detail: "\($0.deviceType) · \($0.runtime)", checked: $0.configKey == device.configKey, live: true, action: .select($0.configKey)) }
-            card = Card(title: "Running devices", rows: rows, selected: items.isEmpty ? nil : menuIndex,
+                : items.map { Card.Row(title: $0.name, detail: ($0.isBooted ? "" : "Off · ") + "\($0.deviceType) · \($0.runtime)", checked: $0.configKey == device.configKey,
+                                       live: $0.isBooted, stopped: !$0.isBooted, action: .select($0.configKey)) }
+            card = Card(title: "Devices", rows: rows, selected: items.isEmpty ? nil : menuIndex,
                         hint: [keys("↑↓", "choose"), keys("⏎", "open"), keys("esc", "close")])
             anchor = headerAnchor(.device)
         } else if let picker {

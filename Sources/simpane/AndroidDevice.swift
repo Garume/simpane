@@ -54,6 +54,12 @@ final class AndroidDevice: Device {
         return .success(AndroidInput(link: link, portrait: (info.pixelWidth, info.pixelHeight), keyboard: keyboard))
     }
     func refreshedInfo() -> DeviceInfo? { Devices.find(.android, id: info.id) }
+    func boot() throws {
+        guard let emulator = EmulatorRuntime.emulatorPath else { throw Failure("The Android emulator is not installed (no emulator in \(EmulatorRuntime.sdkRoot.path))") }
+        guard EmulatorRuntime.runningInstances().first(where: { $0.avd == info.id }) == nil else { return }
+        // Its own session, so it outlives this pane, and no window: simpane is the window.
+        try Shell.spawnDetached(emulator, ["-avd", info.id, "-no-window"])
+    }
 
     var buttons: [Viewer.Action] { [.home, .back, .lock, .reload] }
     var tools: Set<Viewer.Tool> { [.reload, .devMenu, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed] }
@@ -200,6 +206,8 @@ final class AndroidScreen: ScreenFeed, @unchecked Sendable {
     private var wanted = (width: 0, height: 0)
     // On `queue`.
     private var running = false, retryScheduled = false, connected = false
+    /// Failed attempts since the last connection: an emulator that is off is looked for less often.
+    private var failures = 0
     private var call: GRPCChannel.Call?
     private var generation = 0
 
@@ -246,10 +254,11 @@ final class AndroidScreen: ScreenFeed, @unchecked Sendable {
 
     private func fail(_ reason: String) {
         connected = false
+        failures += 1
         onState?(reason)
         guard running, !retryScheduled else { return }
         retryScheduled = true
-        queue.asyncAfter(deadline: .now() + 1) { [self] in
+        queue.asyncAfter(deadline: .now() + (failures < 5 ? 1 : 2)) { [self] in
             retryScheduled = false
             if running, call == nil { connect() }
         }
@@ -291,6 +300,7 @@ final class AndroidScreen: ScreenFeed, @unchecked Sendable {
                 }
             })
             // A restart for a new size is not news; coming back after a failure is.
+            failures = 0
             if !connected { connected = true; onState?(nil) }
         } catch { link.reset(); fail("Waiting for the emulator") }
     }

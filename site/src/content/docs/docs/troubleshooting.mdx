@@ -7,12 +7,13 @@ Start with `simpane doctor`. Each failed check below names its fix.
 
 ## "No simulator is booted"
 
-simpane does not boot simulators. Start one with Xcode or `xcrun simctl boot NAME`, then run simpane again.
+Run `simpane view NAME` with the simulator's name (`simpane list` shows them) and press `⏎` to boot it, or start
+one with Xcode or `xcrun simctl boot NAME`, then run simpane again.
 
 ## The screen says "Waiting for the simulator"
 
-The simulator is shutting down, rebooting or still starting. simpane reconnects by itself when it is booted
-again; input is rebuilt as well.
+The simulator is rebooting or still starting. simpane reconnects by itself when it is booted again; input is
+rebuilt as well. If it is shut down, the header says **OFF** instead and `⏎` boots it.
 
 ## Clicks and keys do nothing
 

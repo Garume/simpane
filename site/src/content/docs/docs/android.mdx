@@ -58,4 +58,5 @@ touches follow. Recordings are made from the emulator's own frames, so they have
 simpane talks to the emulator's gRPC endpoint, the one Android Studio uses to embed the emulator, using the
 discovery file and token each running emulator writes. The screen arrives as a stream of frames that the
 emulator scales to the size the phone is drawn, and touches and keys go over one ordered input stream.
-Everything else uses adb. If the emulator restarts, simpane waits and reconnects by itself.
+Everything else uses adb. If the emulator restarts, simpane waits and reconnects by itself; if it quits, simpane
+says it is off and `⏎` starts it again (`emulator -avd NAME -no-window`, in a session of its own).

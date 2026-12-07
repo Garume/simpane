@@ -36,12 +36,15 @@ final class MetricsBox: @unchecked Sendable {
 /// Draws the phone in the terminal with the kitty graphics protocol, over shared memory.
 ///
 /// Two images: the body (id 1), redrawn only when the layout changes, and the screen (id 2),
-/// redrawn when the simulator says its pixels changed. One thread; it sleeps unless there is
+/// redrawn when the simulator says its pixels changed. While the device is away a third, a dark veil
+/// (id 7), keeps its last frame visible but dimmed. One thread; it sleeps unless there is
 /// something to draw and the terminal has taken the previous frame.
 final class Renderer: @unchecked Sendable {
-    static let bodyID = 1, screenID = 2
+    static let bodyID = 1, screenID = 2, veilID = 7
     /// Below cell backgrounds, so panels and menus cover the phone and plain text stays readable on it.
-    private static let bodyZ = -1_073_741_826, screenZ = -1_073_741_825
+    private static let bodyZ = -1_073_741_828, screenZ = -1_073_741_827, veilZ = -1_073_741_826
+    /// How dark the veil is, out of 255.
+    private static let veilAlpha = 170
 
     private let writer: TerminalWriter
     private let source: ScreenFeed
@@ -54,6 +57,7 @@ final class Renderer: @unchecked Sendable {
     private var running = false, finished = false
     private var viewport: Viewport?
     private var layoutDirty = false, screenDirty = false
+    private var veiled = false, veilDirty = false
     private var changeNoticedAt: Double?
     /// A frame read while the simulator was redrawing may be half old; if nothing newer arrives by this time, read again.
     private var settleAt: Double?
@@ -99,7 +103,7 @@ final class Renderer: @unchecked Sendable {
         while !finished && thread != nil { condition.wait() }
         let names = outstanding.map(\.name); outstanding = []
         condition.unlock()
-        writer.write(Self.delete(Self.bodyID) + Self.delete(Self.screenID))
+        writer.write(Self.delete(Self.bodyID) + Self.delete(Self.screenID) + Self.delete(Self.veilID))
         for name in names { sp_shm_unlink(name) }
     }
 
@@ -122,9 +126,11 @@ final class Renderer: @unchecked Sendable {
         condition.signal()
         condition.unlock()
     }
-    /// The simulator went away: take its last frame off the screen.
-    func noteDisconnected() {
-        condition.lock(); layoutDirty = true; condition.signal(); condition.unlock()
+    /// Dims the screen while the device is away. Its last frame stays where it was, under the veil.
+    func setVeiled(_ on: Bool) {
+        condition.lock()
+        if on != veiled { veiled = on; veilDirty = true; condition.signal() }
+        condition.unlock()
     }
     /// The terminal answered a graphics command.
     func acknowledged(id: Int, at now: Double) {
@@ -150,11 +156,20 @@ final class Renderer: @unchecked Sendable {
             if let settle = settleAt, now >= settle { settleAt = nil; screenDirty = true }
             let wantsScreen = (screenDirty || layoutDirty) && viewport != nil
             let maySend = gate.canSend(now: now) && now >= nextAllowed
-            if layoutDirty || (wantsScreen && maySend) {
-                let layout = layoutDirty, view = viewport, noticed = changeNoticedAt
-                layoutDirty = false; screenDirty = false; changeNoticedAt = nil; settleAt = nil
+            // The veil on its own: no reply is asked for, so it does not wait for the terminal.
+            if veilDirty, !layoutDirty {
+                let view = viewport, on = veiled
+                veilDirty = false
                 condition.unlock()
-                let sent = draw(view, layoutChanged: layout, noticedAt: noticed)
+                drawVeil(view, on: on)
+                condition.lock()
+                continue
+            }
+            if layoutDirty || (wantsScreen && maySend) {
+                let layout = layoutDirty, view = viewport, noticed = changeNoticedAt, veil = veiled
+                layoutDirty = false; screenDirty = false; changeNoticedAt = nil; settleAt = nil; veilDirty = false
+                condition.unlock()
+                let sent = draw(view, layoutChanged: layout, veil: veil, noticedAt: noticed)
                 condition.lock()
                 if sent {
                     frames += 1
@@ -212,7 +227,7 @@ final class Renderer: @unchecked Sendable {
     private var timebase = mach_timebase_info_data_t()
 
     /// Returns true when a screen frame went out (and a reply is expected).
-    private func draw(_ viewport: Viewport?, layoutChanged: Bool, noticedAt: Double?) -> Bool {
+    private func draw(_ viewport: Viewport?, layoutChanged: Bool, veil: Bool, noticedAt: Double?) -> Bool {
         if let interval {
             // "This has to be finished within 3 ms."
             let now = mach_absolute_time()
@@ -220,7 +235,7 @@ final class Renderer: @unchecked Sendable {
         }
         defer { if let interval { _ = sp_interval_finish(interval) } }
         guard let viewport else {
-            if layoutChanged { writer.write(Self.delete(Self.bodyID) + Self.delete(Self.screenID)) }
+            if layoutChanged { writer.write(Self.delete(Self.bodyID) + Self.delete(Self.screenID) + Self.delete(Self.veilID)) }
             return false
         }
         var output = "", sentNames: [String] = [], sentScreen = false
@@ -258,6 +273,10 @@ final class Renderer: @unchecked Sendable {
             }
         }
         if !sentScreen, layoutChanged { output += Self.delete(Self.screenID) }
+        if layoutChanged {
+            if veil, let made = makeVeil(viewport) { output += made.command; sentNames.append(made.name) }
+            else { output += Self.delete(Self.veilID) }
+        }
         guard !output.isEmpty else { return false }
         // Synchronized output: the terminal shows the body and the screen together, never one without the other.
         writer.write("\u{1b}[?2026h" + output + "\u{1b}[?2026l")
@@ -281,6 +300,28 @@ final class Renderer: @unchecked Sendable {
             if let frameSize { onFrameSize?(frameSize.width, frameSize.height) }
         }
         return sentScreen
+    }
+
+    /// Shows or takes away the veil, outside a screen frame.
+    private func drawVeil(_ viewport: Viewport?, on: Bool) {
+        guard on, let viewport, let made = makeVeil(viewport) else { writer.write(Self.delete(Self.veilID)); return }
+        writer.write(made.command)
+        condition.lock(); outstanding.append((made.name, uptime())); condition.unlock()
+    }
+
+    /// A dark, see-through image the shape of the screen, rounded corners included.
+    private func makeVeil(_ viewport: Viewport) -> (command: String, name: String)? {
+        let visible = viewport.visibleScreenRect, count = visible.width * visible.height
+        guard !visible.isEmpty, let veil = makeSharedMemory(count * 4) else { return nil }
+        defer { munmap(veil.memory, count * 4) }
+        // RGBA black, opaque; the corners cut, then all of it made see-through.
+        veil.memory.assumingMemoryBound(to: UInt32.self).initialize(repeating: 0xFF00_0000, count: count)
+        FrameConverter.roundCorners(veil.memory, visible: visible, screen: viewport.screenRect, coverage: corners(for: viewport))
+        let bytes = veil.memory.assumingMemoryBound(to: UInt8.self)
+        for index in stride(from: 3, to: count * 4, by: 4) { bytes[index] = UInt8(Int(bytes[index]) * Self.veilAlpha / 255) }
+        let command = Self.transmit(name: veil.name, width: visible.width, height: visible.height, id: Self.veilID, z: Self.veilZ, quiet: true,
+                                    at: viewport.placement(x: visible.x, y: visible.y))
+        return (command, veil.name)
     }
 
     private var cornerCache: (radius: Double, coverage: (size: Int, values: [UInt8]))?
