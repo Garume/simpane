@@ -58,3 +58,22 @@ public enum HIDKeys {
         "_": KeyStroke(0x87, shift: true), "|": KeyStroke(0x89, shift: true),
     ]
 }
+
+extension HIDKeys {
+    /// The Android key code (KeyEvent.KEYCODE_*) for a USB HID usage, for `adb shell input keyevent`. Nil for keys Android has no code for.
+    public static func androidKeyCode(_ usage: UInt32) -> Int? {
+        switch usage {
+        case 0x04...0x1d: return 29 + Int(usage - 0x04)          // A…Z
+        case 0x1e...0x26: return 8 + Int(usage - 0x1e)           // 1…9
+        case 0x27: return 7                                     // 0
+        default: return androidCodes[usage]
+        }
+    }
+    private static let androidCodes: [UInt32: Int] = [
+        0x28: 66, 0x29: 111, 0x2a: 67, 0x2b: 61, 0x2c: 62, 0x2d: 69, 0x2e: 70, 0x2f: 71, 0x30: 72, 0x31: 73,
+        0x33: 74, 0x34: 75, 0x35: 68, 0x36: 55, 0x37: 56, 0x38: 76, 0x39: 115,
+        0x4a: 122, 0x4b: 92, 0x4c: 112, 0x4d: 123, 0x4e: 93, 0x4f: 22, 0x50: 21, 0x51: 20, 0x52: 19,
+        0xe0: 113, 0xe1: 59, 0xe2: 57, 0xe3: 117, 0xe4: 114, 0xe5: 60, 0xe6: 58, 0xe7: 118,
+    ]
+    public static func isModifier(_ usage: UInt32) -> Bool { (0xe0...0xe7).contains(usage) }
+}

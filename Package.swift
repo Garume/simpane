@@ -11,8 +11,11 @@ let package = Package(
         .target(name: "SimpaneCore"),
         // Everything that touches Apple's private simulator frameworks lives here and nowhere else.
         .target(name: "SimBridge"),
-        .executableTarget(name: "simpane", dependencies: ["CShim", "SimpaneCore", "SimBridge"]),
+        // The Android emulator, over its gRPC endpoint: a small HTTP/2 client, HPACK and protobuf by hand.
+        .target(name: "EmuBridge"),
+        .executableTarget(name: "simpane", dependencies: ["CShim", "SimpaneCore", "SimBridge", "EmuBridge"]),
         .testTarget(name: "SimpaneCoreTests", dependencies: ["SimpaneCore"]),
+        .testTarget(name: "EmuBridgeTests", dependencies: ["EmuBridge"]),
     ],
     swiftLanguageModes: [.v5]
 )

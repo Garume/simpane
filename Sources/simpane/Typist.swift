@@ -1,8 +1,7 @@
 import Foundation
-import SimBridge
 import SimpaneCore
 
-/// Types into the simulator, in order, off the input thread.
+/// Types into the device, in order, off the input thread.
 ///
 /// ASCII goes in as key presses, as from a hardware keyboard: instant, and subject to the
 /// simulator's own keyboard (with a Japanese keyboard selected there, "a" becomes "あ"; ⌃Space
@@ -16,8 +15,7 @@ final class Typist: @unchecked Sendable {
     enum Mode: Equatable, Sendable { case paste, keys(KeyboardLayout) }
     private enum Item { case text(String), paste(String), key(UInt32), chord(UInt32, UInt32) }
 
-    private let udid: String
-    private let hid: SimHID
+    private let input: DeviceInput
     private let mode: Mode
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "simpane.typing", qos: .userInteractive)
@@ -26,7 +24,7 @@ final class Typist: @unchecked Sendable {
     /// Called on the typing queue when something could not be typed.
     var onError: (@Sendable (String) -> Void)?
 
-    init(udid: String, hid: SimHID, mode: Mode) { self.udid = udid; self.hid = hid; self.mode = mode }
+    init(input: DeviceInput, mode: Mode) { self.input = input; self.mode = mode }
 
     func type(_ text: String) {
         guard !text.isEmpty else { return }
@@ -73,22 +71,22 @@ final class Typist: @unchecked Sendable {
 
     private func pause(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
     private func press(_ usage: UInt32) {
-        hid.key(usage: usage, down: true); pause(0.008); hid.key(usage: usage, down: false); pause(0.008)
+        input.key(usage: usage, down: true); pause(0.008); input.key(usage: usage, down: false); pause(0.008)
     }
     private func chord(modifier: UInt32, _ usage: UInt32) {
-        hid.key(usage: modifier, down: true); pause(0.015)
-        hid.key(usage: usage, down: true); pause(0.015)
-        hid.key(usage: usage, down: false); pause(0.015)
-        hid.key(usage: modifier, down: false); pause(0.015)
+        input.key(usage: modifier, down: true); pause(0.015)
+        input.key(usage: usage, down: true); pause(0.015)
+        input.key(usage: usage, down: false); pause(0.015)
+        input.key(usage: modifier, down: false); pause(0.015)
     }
     private func stroke(_ stroke: KeyStroke) {
         if stroke.shift { chord(modifier: HIDKeys.leftShift, stroke.usage) } else { press(stroke.usage) }
     }
     private func paste(text: String) {
-        do { try Shell.simctl(["pbcopy", udid], input: Data(text.utf8), timeout: 10) }
+        do { try input.setPasteboard(text) }
         catch { onError?("Paste failed: \(error)"); return }
-        chord(modifier: HIDKeys.leftCommand, HIDKeys.v)
-        // The simulator reads the pasteboard a moment after ⌘V. Overwriting it sooner would paste the next text twice.
+        chord(modifier: input.pasteModifier, HIDKeys.v)
+        // The device reads the pasteboard a moment after ⌘V (Ctrl+V on Android). Overwriting it sooner would paste the next text twice.
         pause(0.12)
     }
 }

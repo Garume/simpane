@@ -1,0 +1,61 @@
+---
+title: Android Emulator
+description: Show a running Android Emulator in the pane, and what is different from the iOS Simulator.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+simpane shows a running Android Emulator the same way it shows a simulator: live, touchable, scaled to the
+pane, and idle when nothing moves. Physical Android devices are not supported.
+
+## Setup
+
+You need the Android SDK's emulator and platform-tools (adb), from Android Studio or the command-line
+tools. simpane looks for the SDK in `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, then `~/Library/Android/sdk`.
+`simpane doctor` reports what it found.
+
+Start the emulator first. Its own window is not needed:
+
+```sh
+emulator -avd Pixel_8_API_35 -no-window      # or start it from Android Studio's Device Manager
+simpane view android:Pixel_8_API_35
+```
+
+`simpane list` shows every virtual device with the name to use after `android:`. With only one device
+running, plain `simpane` opens it.
+
+## What is different
+
+| | iOS Simulator | Android Emulator |
+| --- | --- | --- |
+| Side bar | Home, Lock, Reload | Home, Back, Power, Reload |
+| `esc` | Sent to the app | Back |
+| Reload | ⌘R | R twice (React Native's Android shortcut) |
+| Developer menu | ⌘D | The Menu key |
+| Paste | ⌘V | Ctrl+V |
+| Clean status bar | `simctl status_bar` | SystemUI demo mode |
+| Text size | Dynamic Type steps | Font scale: 85% to 200% |
+| Location | `simctl location` | The emulator's GPS |
+| Test notification | APNs payload to `--app` | A notification posted from the shell |
+| Permissions (`--app`) | `simctl privacy` | `pm grant` / `pm revoke` of the app's runtime permissions |
+| Logs | `log stream` | `adb logcat`, filtered to the app's UID with `--app` |
+| Shake | Yes | Not available |
+
+`--app` takes the package name on Android, such as `com.example.myapp`.
+
+Turn the emulator with its rotate control (or `adb emu rotate`) and simpane draws the phone on its side;
+touches follow. Recordings are made from the emulator's own frames, so they have no time limit.
+
+<Aside type="caution" title="Keyboard input turned off">
+  A virtual device created with **Enable keyboard input** off (`hw.keyboard=no` in its `config.ini`) drops
+  every key the emulator sends it, including Home and Back. simpane detects this and sends keys with
+  `adb shell input` instead. That works, but each batch of keys takes a few hundred milliseconds. For typing
+  as fast as on iOS, edit the device in Android Studio and turn keyboard input on.
+</Aside>
+
+## How it connects
+
+simpane talks to the emulator's gRPC endpoint, the one Android Studio uses to embed the emulator, using the
+discovery file and token each running emulator writes. The screen arrives as a stream of frames that the
+emulator scales to the size the phone is drawn, and touches and keys go over one ordered input stream.
+Everything else uses adb. If the emulator restarts, simpane waits and reconnects by itself.

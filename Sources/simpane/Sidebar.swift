@@ -17,13 +17,12 @@ struct Sidebar: Equatable {
     }
     enum Part: Equatable { case toggle, heading(String), button(Int), readout(Int) }
 
-    static let sections: [(title: String, actions: [Viewer.Action])] = [
-        ("DEVICE", [.home, .lock, .reload]),
-        ("CAPTURE", [.screenshot, .record]),
-        ("VIEW", [.zoomIn, .zoomToggle, .zoomOut]),
-        ("TOOLS", [.tools, .logs, .control]),
-    ]
-    static var actions: [Viewer.Action] { sections.flatMap(\.actions) }
+    /// The DEVICE section changes with the platform (Android has Back); the rest are the same everywhere.
+    static func sections(device: [Viewer.Action]) -> [(title: String, actions: [Viewer.Action])] {
+        [("DEVICE", device), ("CAPTURE", [.screenshot, .record]), ("VIEW", [.zoomIn, .zoomToggle, .zoomOut]), ("TOOLS", [.tools, .logs, .control])]
+    }
+    static func actions(device: [Viewer.Action]) -> [Viewer.Action] { sections(device: device).flatMap(\.actions) }
+    var sections: [(title: String, actions: [Viewer.Action])] { Self.sections(device: deviceActions) }
     /// A short text row instead of a square button.
     static func isReadout(_ action: Viewer.Action) -> Bool { action == .zoomToggle }
 
@@ -34,19 +33,21 @@ struct Sidebar: Equatable {
     /// The side of one button, the padding inside the panel, and where the panel starts inside the image, in pixels.
     let button: Int, padding: Int, inset: Int
     let collapsed: Bool
+    /// The device's own buttons, at the top.
+    var deviceActions: [Viewer.Action] = [.home, .lock, .reload]
     var hovered: Part?
     var buttons: [Button] = []
 
     // Heights, in buttons.
     private static let toggleUnits = 0.5, headingUnits = 0.42, readoutUnits = 0.46
-    private static var units: Double {
-        let readouts = actions.filter(isReadout).count
-        return toggleUnits + Double(sections.count) * headingUnits + Double(actions.count - readouts) + Double(readouts) * readoutUnits
+    private static func units(device: [Viewer.Action]) -> Double {
+        let actions = actions(device: device), readouts = actions.filter(isReadout).count
+        return toggleUnits + Double(sections(device: device).count) * headingUnits + Double(actions.count - readouts) + Double(readouts) * readoutUnits
     }
 
     /// The button size that fits `height` pixels, or nil when there is no room for a usable bar.
-    static func buttonSize(forHeight height: Int, cellWidth: Int) -> Int? {
-        let fit = Double(height) / (units + 0.25)
+    static func buttonSize(forHeight height: Int, cellWidth: Int, device: [Viewer.Action]) -> Int? {
+        let fit = Double(height) / (units(device: device) + 0.25)
         let size = min(Double(cellWidth) * 6.5, 104, fit)
         return size >= 26 ? Int(size) : nil
     }
@@ -61,7 +62,7 @@ struct Sidebar: Equatable {
     }
 
     private var b: CGFloat { CGFloat(button) }
-    private var expandedHeight: CGFloat { b * CGFloat(Self.units) + 2 * CGFloat(padding) }
+    private var expandedHeight: CGFloat { b * CGFloat(Self.units(device: deviceActions)) + 2 * CGFloat(padding) }
     private var top: CGFloat { max(0, ((CGFloat(height) - expandedHeight) / 2).rounded()) }
 
     /// The panel's outline, open or folded.
@@ -76,7 +77,7 @@ struct Sidebar: Equatable {
         let x = CGFloat(inset + padding)
         var y = top + CGFloat(padding), out: [(CGRect, Part)] = [], index = 0
         out.append((CGRect(x: x, y: y, width: b, height: b * Self.toggleUnits), .toggle)); y += b * Self.toggleUnits
-        for section in Self.sections {
+        for section in sections {
             out.append((CGRect(x: x, y: y, width: b, height: b * Self.headingUnits), .heading(section.title))); y += b * Self.headingUnits
             for action in section.actions {
                 let h = Self.isReadout(action) ? b * Self.readoutUnits : b

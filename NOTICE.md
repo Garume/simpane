@@ -48,3 +48,15 @@ Copyright (c) Meta Platforms, Inc. and affiliates. · https://github.com/faceboo
 
 No code is copied. idb's `FBSimulatorControl` was the reference for the Indigo HID message
 functions that serve-sim, and through it simpane, call.
+
+## Android Emulator gRPC interface — Apache 2.0
+
+Copyright (C) The Android Open Source Project ·
+https://android.googlesource.com/platform/external/qemu/ (`android/android-grpc/.../emulator_controller.proto`)
+
+`Sources/EmuBridge` speaks the emulator's `EmulatorController` service. It does not include the
+`.proto` file or generated code; the service, method and field numbers it uses come from that file,
+which is licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+The HPACK static table and Huffman code in `Sources/EmuBridge/HPACK.swift` are the ones defined in
+RFC 7541.

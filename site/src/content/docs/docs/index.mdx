@@ -1,13 +1,13 @@
 ---
 title: Introduction
-description: The iOS Simulator in a Ghostty pane — live, touchable, and idle when nothing moves.
+description: The iOS Simulator or Android Emulator in a Ghostty pane — live, touchable, and idle when nothing moves.
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 import Demo from '../../../components/Demo.astro';
 
-simpane shows a booted iOS Simulator inside [Ghostty](https://ghostty.org) and lets you use it with the
-mouse, trackpad and keyboard. It was made for React Native work: keep the app beside your editor and your
+simpane shows a booted iOS Simulator or a running [Android Emulator](/docs/android/) inside
+[Ghostty](https://ghostty.org) and lets you use it with the mouse, trackpad and keyboard. It was made for React Native work: keep the app beside your editor and your
 coding agent, in the same window, without Simulator.app floating over everything.
 
 <Demo />
@@ -24,7 +24,7 @@ coding agent, in the same window, without Simulator.app floating over everything
 
 ## What it does not do
 
-simpane is a viewer. It does not create, boot or shut down simulators, install apps, or drive the
+simpane is a viewer. It does not create, boot or shut down simulators or emulators, install apps, or drive the
 simulator for automated tests. Use Xcode, `xcrun simctl`, or a tool of your choice for those, and point
 simpane at the simulator you want to see.
 

@@ -28,7 +28,7 @@ export default defineConfig({
       components: { ThemeProvider: './src/components/ThemeProvider.astro' },
       sidebar: [
         { label: 'Getting started', items: ['docs', 'docs/installation', 'docs/quick-start'] },
-        { label: 'Using simpane', items: ['docs/viewer', 'docs/keyboard', 'docs/recording', 'docs/tools-and-logs'] },
+        { label: 'Using simpane', items: ['docs/viewer', 'docs/keyboard', 'docs/recording', 'docs/tools-and-logs', 'docs/android'] },
         { label: 'Reference', items: ['docs/commands', 'docs/how-it-works', 'docs/troubleshooting', 'docs/development'] },
       ],
     }),

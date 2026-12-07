@@ -5,7 +5,7 @@
 <h1 align="center">simpane</h1>
 
 <p align="center">
-  The iOS Simulator in a Ghostty pane — live, touchable, and idle when nothing moves.
+  The iOS Simulator or Android Emulator in a Ghostty pane — live, touchable, and idle when nothing moves.
 </p>
 
 <p align="center">
@@ -18,12 +18,13 @@
 
 ---
 
-simpane shows a booted iOS Simulator inside your terminal and lets you use it with the mouse,
-trackpad and keyboard. It was made for React Native work: keep the app next to your editor and
-your agent, in the same window, without Simulator.app in the way.
+simpane shows a booted iOS Simulator or a running Android Emulator inside your terminal and lets
+you use it with the mouse, trackpad and keyboard. It was made for React Native work: keep the app
+next to your editor and your agent, in the same window, without Simulator.app or the emulator's
+window in the way.
 
-- **Direct.** One process reads the simulator's framebuffer and sends touches straight to it.
-  No helper daemons, no Python, no video encoding.
+- **Direct.** One process reads the simulator's framebuffer, or the emulator's screen over its own
+  gRPC endpoint, and sends touches straight to it. No helper daemons, no Python, no video encoding.
 - **Live touch.** Press, drag and release reach the simulator as they happen, so lists follow
   your finger and flicks keep their speed.
 - **Quiet when still.** Frames are sent only when the screen changes. An idle simulator costs
@@ -35,6 +36,9 @@ your agent, in the same window, without Simulator.app in the way.
 - macOS 15.6 or later on Apple silicon (what Xcode 26 needs)
 - Xcode 26 (CoreSimulator earlier than 1155.4). Xcode 27 changed how simulator input is sent and is
   not supported yet; simpane shows the screen there but input may not work.
+- For Android: the Android SDK's emulator (from Android Studio or the command-line tools) and
+  platform-tools (adb). simpane finds the SDK through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or
+  `~/Library/Android/sdk`. Android Emulators only; physical Android devices are not supported.
 - [Ghostty](https://ghostty.org) 1.3 or later. simpane draws with the kitty graphics protocol over
   shared memory and reads pixel-precise mouse reports; other terminals are not supported.
 
@@ -42,7 +46,7 @@ your agent, in the same window, without Simulator.app in the way.
 
 ```sh
 brew install garume/tap/simpane
-simpane doctor                  # checks Xcode, the terminal and a booted simulator
+simpane doctor                  # checks Xcode, the Android SDK, the terminal and a running device
 ```
 
 Upgrade with `brew upgrade simpane`. To build from source instead:
@@ -57,15 +61,17 @@ cp .build/release/simpane ~/.local/bin/   # or anywhere on your PATH
 ## Usage
 
 ```sh
-simpane                          # the only booted simulator, or the one shown last
-simpane view "iPhone 17"         # by name or UDID
+simpane                          # the only running device, or the one shown last
+simpane view "iPhone 17"         # a simulator by name or UDID
+simpane view android:Pixel_8_API_35      # an emulator by AVD name (as `emulator -list-avds` shows it)
 simpane view "iPhone 17" --split right   # open in a new Ghostty split beside this pane
-simpane list                     # every simulator
+simpane list                     # every simulator and Android virtual device
 simpane record --duration 30 --output demo.mp4   # .mp4, .mov or .gif
 ```
 
-simpane does not boot or create simulators; boot one first with Xcode, `xcrun simctl boot` or
-whatever manages your simulators.
+simpane does not boot or create devices; boot a simulator first with Xcode, `xcrun simctl boot` or
+whatever manages your simulators, and start an emulator with Android Studio or `emulator -avd NAME`
+(`-no-window` works too, so the emulator's own window stays out of the way).
 
 ### In the viewer
 
@@ -77,7 +83,8 @@ Zoom in and out (the level between them switches Fit and actual size), Tools, Lo
 (input on or off). Its › button folds it to a small handle and gives the phone the room; the
 handle opens it again, and simpane remembers which you chose.
 
-The header shows the simulator — click its name to switch — and whether frames are flowing.
+The header shows the device — click its name to switch between running simulators and
+emulators — and whether frames are flowing.
 Panels such as Tools open as cards beside their button, and results such as a saved screenshot
 appear for a moment over the top of the phone. In a pane too narrow for the side bar, the
 header's ⋯ button lists the same actions.
@@ -85,15 +92,16 @@ header's ⋯ button lists the same actions.
 | Key | Action |
 | --- | --- |
 | `⌃]` | Quit |
-| `⌃P` | Switch to another booted simulator |
-| `⌃B` / `⌃L` | Home / Lock |
+| `⌃P` | Switch to another running simulator or emulator |
+| `⌃B` / `⌃L` | Home / Lock (Power on Android) |
+| `esc` | Back (Android) |
 | `⌃S` / `⌃R` | Screenshot / start or stop recording (saved to the Desktop) |
 | `⌃T` | Tools: reload (⌘R), developer menu (⌘D), shake, clean status bar, dark mode, text size, location, scroll speed |
 | `⌃O` | Logs, beside or below the phone |
 | `⌃F` | Frame colour |
 | `⌃G` | Focus mode: hide the header and side bar |
 | `⌃N` | Timing: where the time goes between the simulator and the terminal |
-| `⌃Space` | Switch the simulator's keyboard (for example Japanese ↔ English) |
+| `⌃Space` | Switch the device's keyboard (for example Japanese ↔ English) |
 
 ### Typing
 
@@ -105,6 +113,26 @@ about a tenth of a second and replaces the simulator's pasteboard.
 If the simulator's own keyboard is set to a language that converts keys (Japanese kana, for
 example), press `⌃Space` to switch it.
 
+### Android
+
+Everything above works the same with an emulator, with these differences:
+
+- The side bar has Back as well, and Lock is Power. `esc` is Back.
+- Reload sends R twice, as React Native expects on Android; the developer menu is the Menu key.
+- Keys are typed with a US layout, as the emulator's virtual keyboard expects, and pastes go through
+  the emulator's clipboard and Ctrl+V.
+- A virtual device made with "Enable keyboard input" off (`hw.keyboard=no` in its `config.ini`)
+  ignores every key the emulator is sent, Home and Back included. simpane notices and sends keys
+  through `adb shell input` instead, which works but adds a few hundred milliseconds per batch of
+  keys. Turn keyboard input on in the device's settings for typing as fast as on iOS.
+- Tools: the clean status bar uses SystemUI's demo mode; text size steps through Android's font
+  scales; location sets the emulator's GPS; Test notification posts one from the shell; with
+  `--app PACKAGE`, permissions are granted or revoked with `pm` and logs come from `adb logcat`.
+  Shake is not available.
+- When the emulator is turned (its rotate button, or `adb emu rotate`), the phone is drawn on its
+  side. Recording writes the emulator's frames into a movie itself, without screenrecord's
+  three-minute limit.
+
 ### Options
 
 | Option | |
@@ -113,7 +141,7 @@ example), press `⌃Space` to switch it.
 | `--read-only` | Show only; ignore clicks and keys |
 | `--focus` | Start in focus mode |
 | `--frame NAME` | Frame colour: graphite, black, silver, white, gold, orange, red, pink, yellow, green, blue, purple |
-| `--app BUNDLE_ID` | The app you are working on: filters the logs and enables its tools |
+| `--app BUNDLE_ID` | The app you are working on (its package name on Android): filters the logs and enables its tools |
 | `--max-fps N` | Upper limit on frames per second (default 60) |
 | `--scroll-gain X` | Scroll speed (default 1; also in `⌃T`, where it is remembered) |
 | `--typing keys\|keys-us\|keys-jis\|paste` | How text is typed |
@@ -146,24 +174,35 @@ simpane relies on Apple's private CoreSimulator and SimulatorKit frameworks. All
 `Sources/SimBridge`, and `simpane doctor` reports whether this Xcode has what it needs. Expect an
 Xcode update to break it now and then.
 
+For Android, simpane talks to the emulator's gRPC endpoint (the one Android Studio uses to embed it),
+found through the discovery file each running emulator writes. The screen arrives as a stream of
+frames that the emulator scales to the size the phone is drawn, so a small pane costs small frames.
+Touches and keys go over one ordered input stream. The HTTP/2, HPACK and protobuf code for this is
+in `Sources/EmuBridge`, written for simpane so that it still has no dependencies. Everything else
+(appearance, demo mode, permissions, logs) uses adb.
+
 ## Development
 
 ```sh
 swift build                 # debug build
 swift test                  # unit tests; no simulator needed
 tools/e2e.sh                # end-to-end suites against a throwaway simulator
+python3 tools/e2e_android.py .build/debug/simpane AVD OUT   # against a running emulator
 cd site && npm install && npm run dev   # the documentation site
 ```
 
 `tools/e2e.sh` creates a new iPhone simulator, runs the suites through a fake terminal that plays
 Ghostty's part (`tools/fake_terminal.py`), and deletes the simulator afterwards. The suites send
-real touches and keys, so never point them at a simulator you are using.
+real touches and keys, so never point them at a simulator you are using. `tools/e2e_android.py`
+does the same against an emulator that is already running; start it with `-read-only` so nothing
+it changes is kept.
 
 | Module | Contents |
 | --- | --- |
 | `SimpaneCore` | Terminal input parsing, layout, the touch state machine, flow control, statistics. No simulator, no terminal; unit tested. |
 | `SimBridge` | The private-framework calls: screen capture, input, the device list. |
-| `simpane` | The render thread, the viewer and its UI, recording, logs, the commands. |
+| `EmuBridge` | The Android Emulator: finding AVDs and running emulators, a small gRPC client, screen, input. |
+| `simpane` | The render thread, the viewer and its UI, the iOS and Android devices behind one interface (`Device.swift`), recording, logs, the commands. |
 | `CShim` | C APIs Swift cannot call directly (`shm_open`, work intervals). |
 
 `simpane bench` sends a fixed scroll gesture so that viewers can be compared under the same load.
