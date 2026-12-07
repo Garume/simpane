@@ -6,9 +6,15 @@ import SimpaneCore
 
 /// Serialises everything written to the terminal: the render thread and the UI thread both write.
 final class TerminalWriter: @unchecked Sendable {
-    private let lock = NSLock()
+    private let lock = NSRecursiveLock()
     private let descriptor: Int32
     init(descriptor: Int32 = 1) { self.descriptor = descriptor }
+
+    /// Keeps other threads' writes out until `body` returns, so a synchronized update is not split by one.
+    func exclusively<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock(); defer { lock.unlock() }
+        return try body()
+    }
 
     func write(_ string: String) {
         guard !string.isEmpty else { return }
