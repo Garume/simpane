@@ -85,6 +85,40 @@ extension Viewer {
         if info.isOff { startDevice() }
     }
 
+    // MARK: SimFleet
+
+    /// Reads SimFleet's agents now and every 5 seconds. Without SimFleet each read fails at once (nothing listens).
+    /// The timer's queue is serial for one handler at a time: a slow read delays the next instead of piling up.
+    func watchFleet() {
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now(), repeating: 5, leeway: .seconds(1))
+        // SimFleet's status can take a few seconds when it is busy: one slow or failed read keeps the last answer,
+        // three in a row (about 15 seconds) mean SimFleet is gone.
+        let misses = Locked(0), last = Locked<[String: [SimFleet.Agent]]?>(nil)
+        timer.setEventHandler { [weak self] in
+            var agents = SimFleet.agents(timeout: 4)
+            if agents == nil, misses.update({ $0 += 1; return $0 }) < 3 { agents = last.get() } else if agents != nil { misses.set(0) }
+            last.set(agents)
+            self?.post {
+                guard let self, agents != self.fleetAgents else { return }
+                self.fleetAgents = agents; self.chromeDirty = true; self.previousChrome = ""
+            }
+        }
+        timer.resume()
+        fleetTimer = timer
+    }
+
+    /// The agents SimFleet has on a device, claims first.
+    func agents(on info: DeviceInfo) -> [SimFleet.Agent] {
+        fleetAgents?[info.platform == .ios ? info.id.uppercased() : info.id] ?? []
+    }
+    /// One line for the header and the device list: the first agent and how many more.
+    func agentSummary(_ info: DeviceInfo) -> String? {
+        let list = agents(on: info)
+        guard let first = list.first else { return nil }
+        return first.label + (list.count > 1 ? " +\(list.count - 1)" : "")
+    }
+
     // MARK: Power
 
     /// "boot" for a simulator, "start" for an emulator: the words each one's own tools use.
@@ -223,6 +257,11 @@ extension Viewer {
         }
         list.append(ToolRow(tool: .scrollSpeed, name: "Scroll speed", detail: "‹ \(Int((scrollGain * 100).rounded()))% ›", enabled: true))
         list.append(ToolRow(tool: .logs, name: "Show logs", detail: app ?? "all processes", enabled: true))
+        let held = agents(on: device)
+        list.append(ToolRow(tool: .fleet, name: "Open in SimFleet",
+                            detail: fleetAgents == nil ? "not running" : held.isEmpty ? "no agent" : held.map(\.label).joined(separator: ", "),
+                            enabled: fleetAgents != nil))
+        list.append(ToolRow(tool: .simulatorApp, name: "Open in Simulator.app", detail: fleetAgents == nil ? "" : "via SimFleet", enabled: true))
         return list.filter { offered.contains($0.tool) }
     }
 
@@ -247,6 +286,15 @@ extension Viewer {
         case .scrollSpeed: stepScrollSpeed(1, wrap: true); return
         case .dark: toggleAppearance(); return
         case .reload: perform(.reload); return
+        case .fleet, .simulatorApp:
+            let id = device.id, name = device.name
+            background({ tool == .fleet ? try SimFleet.openDashboard(device: id) : try SimFleet.openSimulatorWindow(udid: id) }) { [weak self] result in
+                switch result {
+                case .success: self?.note(tool == .fleet ? "Opened \(name) in SimFleet" : "Opened \(name) in Simulator.app", ok: true)
+                case .failure(let error): self?.note("\(row.name): \(error)", ok: false)
+                }
+            }
+            return
         case .devMenu where device.platform == .ios:
             if let typist { try? host.developerMenu(typist) }
             note("Developer menu (⌘D)", ok: true); return
@@ -272,7 +320,7 @@ extension Viewer {
                 try host.clearLocation(); return host.platform == .ios ? "Location cleared" : "Location back to the emulator's default"
             case .push: return try host.sendTestNotification(app: app)
             case .grant, .resetPermissions: return try host.setPermissions(app: app ?? "", grant: tool == .grant)
-            case .dark, .logs, .reload, .scrollSpeed: return ""
+            case .dark, .logs, .reload, .scrollSpeed, .fleet, .simulatorApp: return ""
             }
         }) { [weak self] result in
             guard let self else { return }

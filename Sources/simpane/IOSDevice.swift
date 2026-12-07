@@ -24,7 +24,7 @@ final class IOSDevice: Device {
     }
 
     var buttons: [Viewer.Action] { [.home, .lock, .reload] }
-    var tools: Set<Viewer.Tool> { [.reload, .devMenu, .shake, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed] }
+    var tools: Set<Viewer.Tool> { [.reload, .devMenu, .shake, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed, .fleet, .simulatorApp] }
     var keyboardLayout: KeyboardLayout? { nil }
     var movieExtension: String { "mov" }
 

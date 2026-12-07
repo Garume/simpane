@@ -28,7 +28,7 @@ final class TouchClock: @unchecked Sendable {
 final class Viewer {
     /// The screen's connection. `off` is a device that is shut down: nothing comes back until someone starts it.
     enum Link: Equatable { case connecting(String), live, waiting(String), off }
-    enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed }
+    enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed, fleet, simulatorApp }
     enum Action: Equatable {
         case menu, select(String), zoomOut, zoomFit, zoomActual, zoomIn, home, lock, screenshot, record, appearance, control
         case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back, boot
@@ -98,6 +98,9 @@ final class Viewer {
     var menu: [DeviceInfo]?, menuIndex = 0
     /// When the device was asked to start, until its screen comes back; and whether a check of its state is running.
     var bootRequested: Double?, powerCheckRunning = false, powerCheckedAt = 0.0
+    /// SimFleet's agents on each device, read every few seconds; nil while SimFleet is not running.
+    var fleetAgents: [String: [SimFleet.Agent]]?
+    var fleetTimer: DispatchSourceTimer?
     /// The actions menu (⋯ in the header), shown when the pane is too narrow for the side bar.
     var moreIndex: Int?
     var picker: (original: FrameFinish, index: Int)?
@@ -189,11 +192,13 @@ final class Viewer {
             writer.write("\u{1b}[0m\u{1b}[2J\u{1b}[?2004l\u{1b}[?1004l\u{1b}[?1016l\u{1b}[?1006l\u{1b}[?1003l\u{1b}[?25h\u{1b}[?1049l")
             tcsetattr(0, TCSAFLUSH, &original)
             for source in sources { source.cancel() }
+            fleetTimer?.cancel()
             close(wakeRead); close(wakeWrite)
         }
 
         attach(device)
         refreshAppearance()
+        watchFleet()
         let started = uptime()
         if options.stats { statsLogAt = started + 5 }
         var parser = TerminalInput(), lastInput = started

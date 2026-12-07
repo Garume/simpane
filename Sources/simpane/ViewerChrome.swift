@@ -44,7 +44,7 @@ extension Viewer {
         if !focus {
             var bar = HeaderBar(width: cols * v.cellWidth, height: 2 * v.cellHeight, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
             bar.device = device.name
-            bar.detail = "\(device.deviceType) · \(device.runtime)"
+            bar.detail = "\(device.deviceType) · \(device.runtime)" + (agentSummary(device).map { "  ·  " + $0 } ?? "")
             bar.viewOnly = readOnly
             bar.menuOpen = menu != nil
             bar.more = sidebarGeometry == nil
@@ -274,7 +274,7 @@ extension Viewer {
             anchor = headerAnchor(.more)
         } else if let items = menu {
             let rows = items.isEmpty ? [Card.Row(title: "Loading…", enabled: false)]
-                : items.map { Card.Row(title: $0.name, detail: ($0.isBooted ? "" : "Off · ") + "\($0.deviceType) · \($0.runtime)", checked: $0.configKey == device.configKey,
+                : items.map { Card.Row(title: $0.name, detail: ($0.isBooted ? "" : "Off · ") + "\($0.deviceType) · \($0.runtime)" + (agentSummary($0).map { " · " + $0 } ?? ""), checked: $0.configKey == device.configKey,
                                        live: $0.isBooted, stopped: !$0.isBooted, action: .select($0.configKey)) }
             card = Card(title: "Devices", rows: rows, selected: items.isEmpty ? nil : menuIndex,
                         hint: [keys("↑↓", "choose"), keys("⏎", "open"), keys("esc", "close")])

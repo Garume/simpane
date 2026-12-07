@@ -23,9 +23,19 @@ Return. Esc closes it.
 | Location | Cycles through Cupertino, New York, London, Tokyo and Bengaluru, then clears it. |
 | Scroll speed | ← and → change how far a scroll moves. Remembered between runs. |
 | Show logs | Opens the log panel. |
+| Open in SimFleet | Opens this device's page on the [SimFleet](https://www.npmjs.com/package/simfleet) dashboard. Its detail names the agents SimFleet has on the device. |
+| Open in Simulator.app | Shows the simulator in Simulator.app (Device Hub from Xcode 27), through SimFleet when it runs. iOS only. |
 
 With `--app BUNDLE_ID`, three more appear: **Test notification** (a push notification to your app),
 **Allow all permissions**, and **Reset permissions**.
+
+## SimFleet
+
+When [SimFleet](https://www.npmjs.com/package/simfleet) runs, simpane reads it every five seconds and shows
+which agent sessions hold each device: in the header, after the model and OS (the first one, and how many
+more), and beside each device in the `⌃P` list. A claim is marked **(claim)**; the rest drove the device in the
+last half hour. simpane looks for SimFleet at `http://127.0.0.1:8790`; set `SIMFLEET_URL` to point elsewhere.
+Without SimFleet nothing is shown.
 
 ## Logs
 
