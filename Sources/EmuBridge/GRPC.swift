@@ -238,7 +238,7 @@ private final class Connection: @unchecked Sendable {
                 shutdown(socket, SHUT_RDWR)
                 return
             }
-            if consumed > 0 { buffer.removeFirst(consumed) }
+            if consumed > 0 { buffer.dropFront(consumed) }
         }
         fail(GRPCError.unavailable("The emulator closed the connection"))
     }
@@ -330,7 +330,7 @@ private final class Connection: @unchecked Sendable {
                 let length = Int(Self.readBE32(stream.received, 1))
                 guard stream.received.count >= 5 + length else { break }
                 messages.append(stream.received.subdata(in: (base + 5)..<(base + 5 + length)))
-                stream.received.removeFirst(5 + length)
+                stream.received.dropFront(5 + length)
             }
         }
         if !updates.isEmpty {
@@ -436,5 +436,15 @@ private final class Connection: @unchecked Sendable {
         }
         _ = fcntl(descriptor, F_SETFL, flags)
         return descriptor
+    }
+}
+
+extension Data {
+    /// Drops the first `count` bytes and lets their memory go. `removeFirst` only moves the start index: the bytes
+    /// stay allocated, and a receive buffer that appends and drops for as long as a stream runs grows by everything
+    /// that ever went through it (4 GiB after a long Android session). This keeps a copy of what is left, which is at
+    /// most one partial frame.
+    mutating func dropFront(_ count: Int) {
+        self = count >= self.count ? Data() : Data(self[(startIndex + count)...])
     }
 }
