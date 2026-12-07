@@ -14,8 +14,11 @@ public struct EmulatorInfo: Equatable, Sendable {
     /// Whether the device has a hardware keyboard (hw.keyboard). Without one the emulator drops every key it is sent,
     /// Home and Back included, and keys have to go through `adb shell input` instead.
     public let hasKeyboard: Bool
-    /// Set while the emulator runs.
+    /// Set while the emulator runs with its gRPC endpoint.
     public let running: Running?
+    /// Set while the emulator runs without one: started straight from its qemu binary, as avdslim (and so SimFleet)
+    /// does. adb reaches it; simpane turns the endpoint on through its console before showing it.
+    public let bare: BareRun?
 
     public struct Running: Equatable, Sendable {
         public let pid: Int32
@@ -28,10 +31,21 @@ public struct EmulatorInfo: Equatable, Sendable {
         let started: Date?
         public var serial: String { "emulator-\(consolePort)" }
     }
-    public var isRunning: Bool { running != nil }
+    public var isRunning: Bool { running != nil || bare != nil }
+    /// The adb serial, such as emulator-5554, when it is known.
+    public var serial: String? { running?.serial ?? bare?.serial }
+
+    public struct BareRun: Equatable, Sendable {
+        public let avd: String
+        public let pid: Int32
+        /// The console port from -port; nil when the emulator picked its own.
+        public let consolePort: Int?
+        public var serial: String? { consolePort.map { "emulator-\($0)" } }
+        public init(avd: String, pid: Int32, consolePort: Int?) { self.avd = avd; self.pid = pid; self.consolePort = consolePort }
+    }
 }
 
-/// Finds AVDs and running emulators. Everything here reads files; nothing starts a process.
+/// Finds AVDs and running emulators. Everything here reads files and the process table; nothing starts a process.
 public enum EmulatorRuntime {
     /// Where the emulator writes a pid_NNN.ini for each running instance.
     static var discoveryDirectories: [URL] {
@@ -58,6 +72,7 @@ public enum EmulatorRuntime {
             seen.insert(instance.avd)
             list.append(describe(avd: instance.avd, directory: instance.directory, running: instance.running))
         }
+        let bare = Dictionary(bareRuns(known: Set(running.map(\.running.pid))).map { ($0.avd, $0) }, uniquingKeysWith: { first, _ in first })
         let home = avdHome
         let entries = (try? FileManager.default.contentsOfDirectory(at: home, includingPropertiesForKeys: nil)) ?? []
         for file in entries where file.pathExtension == "ini" {
@@ -65,7 +80,7 @@ public enum EmulatorRuntime {
             guard !seen.contains(avd) else { continue }
             let ini = readINI(file)
             let directory = ini["path"].map { URL(fileURLWithPath: $0) } ?? home.appendingPathComponent("\(avd).avd")
-            list.append(describe(avd: avd, directory: directory, running: nil))
+            list.append(describe(avd: avd, directory: directory, running: nil, bare: bare[avd]))
         }
         return list.sorted { ($0.isRunning ? 0 : 1, $0.name) < ($1.isRunning ? 0 : 1, $1.name) }
     }
@@ -90,7 +105,24 @@ public enum EmulatorRuntime {
         return found.sorted { $0.2.consolePort < $1.2.consolePort }
     }
 
-    static func describe(avd: String, directory: URL?, running: EmulatorInfo.Running?) -> EmulatorInfo {
+    /// Emulators running without a discovery file, from the process table. `known` are the pids that have one.
+    public static func bareRuns(known: Set<Int32>? = nil) -> [EmulatorInfo.BareRun] {
+        let known = known ?? Set(runningInstances().map(\.running.pid))
+        return Processes.list().compactMap { pid, arguments in
+            known.contains(pid) ? nil : bareRun(pid: pid, arguments: arguments)
+        }.sorted { ($0.consolePort ?? .max, $0.avd) < ($1.consolePort ?? .max, $1.avd) }
+    }
+
+    /// One emulator from its command line: a qemu-system binary with -avd NAME, and -port N when given.
+    /// The `emulator` launcher is skipped: the qemu it starts is the one that runs.
+    static func bareRun(pid: Int32, arguments: [String]) -> EmulatorInfo.BareRun? {
+        guard let program = arguments.first, (program as NSString).lastPathComponent.hasPrefix("qemu-system-"),
+              let avdFlag = arguments.firstIndex(of: "-avd"), avdFlag + 1 < arguments.count else { return nil }
+        let port = arguments.firstIndex(of: "-port").flatMap { $0 + 1 < arguments.count ? Int(arguments[$0 + 1]) : nil }
+        return EmulatorInfo.BareRun(avd: arguments[avdFlag + 1], pid: pid, consolePort: port)
+    }
+
+    static func describe(avd: String, directory: URL?, running: EmulatorInfo.Running?, bare: EmulatorInfo.BareRun? = nil) -> EmulatorInfo {
         let folder = directory ?? avdHome.appendingPathComponent("\(avd).avd")
         let config = readINI(folder.appendingPathComponent("config.ini"))
         let name = config["avd.ini.displayname"].flatMap { $0.isEmpty ? nil : $0 } ?? avd
@@ -106,7 +138,7 @@ public enum EmulatorRuntime {
         var type = config["hw.device.name"].map(prettyDevice) ?? "Android device"
         if let manufacturer = config["hw.device.manufacturer"], manufacturer != "Google", !type.hasPrefix(manufacturer) { type = "\(manufacturer) \(type)" }
         return EmulatorInfo(avd: avd, name: name, deviceType: type, runtime: runtimeName(config), pixelWidth: width, pixelHeight: height,
-                            scale: density > 0 ? density / 160 : 0, hasKeyboard: keyboard == "yes" || keyboard == "true", running: running)
+                            scale: density > 0 ? density / 160 : 0, hasKeyboard: keyboard == "yes" || keyboard == "true", running: running, bare: bare)
     }
 
     /// "pixel_8_pro" → "Pixel 8 Pro".
