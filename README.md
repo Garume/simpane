@@ -75,6 +75,9 @@ is off: `simpane view NAME` then says so and starts it when you press `⏎`. Whe
 watch, its last frame stays, dimmed, with the same `⏎` to start it again; a device started anywhere else comes
 back by itself.
 
+When [SimFleet](https://www.npmjs.com/package/simfleet) is running, the header and the `⌃P` list show which
+agent sessions hold each device, and Tools can open the device on SimFleet's dashboard or in Simulator.app.
+
 ### In the viewer
 
 Click, drag and scroll on the phone. Drag up from the bottom edge to go home. With the phone
@@ -99,7 +102,7 @@ header's ⋯ button lists the same actions.
 | `⌃B` / `⌃L` | Home / Lock (Power on Android) |
 | `esc` | Back (Android) |
 | `⌃S` / `⌃R` | Screenshot / start or stop recording (saved to the Desktop) |
-| `⌃T` | Tools: reload (⌘R), developer menu (⌘D), shake, clean status bar, dark mode, text size, location, scroll speed |
+| `⌃T` | Tools: reload (⌘R), developer menu (⌘D), shake, clean status bar, dark mode, text size, location, scroll speed, open in SimFleet or Simulator.app |
 | `⌃O` | Logs, beside or below the phone |
 | `⌃F` | Frame colour |
 | `⌃G` | Focus mode: hide the header and side bar |
