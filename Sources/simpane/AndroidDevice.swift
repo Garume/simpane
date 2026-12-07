@@ -59,7 +59,8 @@ final class AndroidDevice: Device {
     func refreshedInfo() -> DeviceInfo? { Devices.find(.android, id: info.id) }
     func boot() throws {
         guard let emulator = EmulatorRuntime.emulatorPath else { throw Failure("The Android emulator is not installed (no emulator in \(EmulatorRuntime.sdkRoot.path))") }
-        guard EmulatorRuntime.runningInstances().first(where: { $0.avd == info.id }) == nil else { return }
+        // Running already, with or without its gRPC endpoint: a second instance would only fail on the AVD's lock.
+        guard EmulatorRuntime.emulator(avd: info.id)?.isRunning != true else { return }
         // Its own session, so it outlives this pane, and no window: simpane is the window.
         try Shell.spawnDetached(emulator, ["-avd", info.id, "-no-window"])
     }
