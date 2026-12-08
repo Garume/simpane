@@ -14,7 +14,7 @@ final class IOSDevice: Device {
     func makeScreen() -> ScreenFeed { IOSScreen(udid: udid) }
     func makeInput() -> Result<DeviceInput, Failure> {
         do { return .success(IOSInput(try SimHID(udid: udid))) }
-        catch { return .failure(Failure(SimRuntime.needsNewHIDTransport ? "this Xcode needs a newer simpane" : "the simulator is not reachable")) }
+        catch { return .failure(Failure("the simulator is not reachable")) }
     }
     func refreshedInfo() -> DeviceInfo? { SimRuntime.simulator(udid: udid).map(DeviceInfo.init) }
     func boot() throws {

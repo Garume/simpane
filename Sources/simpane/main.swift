@@ -3,7 +3,7 @@ import EmuBridge
 import SimBridge
 import SimpaneCore
 
-let version = "0.2.0"
+let version = "0.2.1"
 
 let usage = """
 simpane \(version) — an iOS Simulator or Android emulator in a Ghostty pane.
@@ -111,10 +111,6 @@ func runView(_ arguments: [String]) {
     case "paste": view.typing = .paste
     default: fail("--typing must be keys, keys-us, keys-jis or paste")
     }
-    if device.platform == .ios, SimRuntime.needsNewHIDTransport {
-        FileHandle.standardError.write(Data("simpane: CoreSimulator \(SimRuntime.coreSimulatorVersion ?? "?") sends input a new way that simpane does not implement yet. The screen will show; clicks and keys may not work.\n".utf8))
-        Thread.sleep(forTimeInterval: 2)
-    }
     do { try Viewer(device: device, options: view).run() } catch { fail("\(error)") }
 }
 
@@ -144,7 +140,6 @@ func runDoctor(_ arguments: [String]) {
     print("CoreSimulator: \(SimRuntime.coreSimulatorVersion ?? "not found")")
     if SimRuntime.coreSimulatorVersion != nil {
         for capability in SimRuntime.capabilities() { check(capability.name, capability.available) }
-        check("Input transport", !SimRuntime.needsNewHIDTransport, SimRuntime.needsNewHIDTransport ? "CoreSimulator 1155.4+ needs DTUHID, which simpane does not implement" : "legacy Indigo")
         check("Simulators", !simulators.isEmpty, "\(simulators.filter(\.isBooted).count) booted of \(simulators.count)")
     } else { note("Simulators", "Xcode not found; iOS is unavailable") }
 

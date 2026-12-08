@@ -29,8 +29,8 @@ simpane は、起動中の iOS シミュレータや Android エミュレータ�
 
 ## 動作条件
 
-- Apple シリコンの Mac、macOS 15.6 以降（Xcode 26 の動作条件）
-- Xcode 26（CoreSimulator 1155.4 未満）。Xcode 27 はシミュレータへの入力の送り方が変わったため未対応です。画面は映りますが、入力は効かないことがあります。
+- Apple シリコンの Mac、macOS 15.6 以降（Xcode 26 の動作条件。Xcode 27 は macOS 26.6 以降）
+- Xcode 26 か 27（26.6 と 27.2 で確認しています）
 - Android を使う場合: Android SDK のエミュレータ（Android Studio かコマンドラインツールに含まれるもの）と platform-tools（adb）。SDK は `ANDROID_HOME`、`ANDROID_SDK_ROOT`、`~/Library/Android/sdk` の順に探します。対象はエミュレータだけで、Android の実機には対応していません。
 - [Ghostty](https://ghostty.org) 1.3 以降。kitty graphics の共有メモリ転送と、ピクセル単位のマウス報告を使います。ほかのターミナルには対応していません。
 

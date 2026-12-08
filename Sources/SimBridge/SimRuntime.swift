@@ -53,12 +53,6 @@ public enum SimRuntime {
         Bundle(path: "/Library/Developer/PrivateFrameworks/CoreSimulator.framework")?.infoDictionary?["CFBundleVersion"] as? String
     }()
 
-    /// From CoreSimulator 1155.4 (Xcode 27) input moves from the legacy Indigo transport, which
-    /// simpane uses, to DTUHID, which it does not implement.
-    public static var needsNewHIDTransport: Bool {
-        guard let version = coreSimulatorVersion else { return false }
-        return version.compare("1155.4", options: .numeric) != .orderedAscending
-    }
 
     static func allDevices() -> [NSObject] {
         load()
