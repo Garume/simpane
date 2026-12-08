@@ -3,21 +3,14 @@ title: Installation
 description: Install simpane with Homebrew or build it from source, then check your setup.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
-
 ## Requirements
 
 | | |
 | --- | --- |
-| Mac | Apple silicon, macOS 15.6 or later (what Xcode 26 needs) |
-| Xcode | 26 (CoreSimulator earlier than 1155.4) |
+| Mac | Apple silicon, macOS 15.6 or later (what Xcode 26 needs; Xcode 27 needs macOS 26.6) |
+| Xcode | 26 or 27 (checked with 26.6 and 27.2) |
 | Terminal | Ghostty 1.3 or later |
 | Android (optional) | The Android SDK's emulator and platform-tools; see [Android Emulator](/docs/android/) |
-
-<Aside type="caution" title="Xcode 27">
-  Xcode 27 changed how input reaches the simulator. simpane shows the screen there, but clicks and keys may
-  not work yet. `simpane doctor` tells you which you have.
-</Aside>
 
 Ghostty is required: simpane draws with the kitty graphics protocol over shared memory and reads Ghostty's
 pixel-precise mouse reports. Other terminals are not supported.

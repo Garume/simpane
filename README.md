@@ -33,9 +33,8 @@ window in the way.
 
 ## Requirements
 
-- macOS 15.6 or later on Apple silicon (what Xcode 26 needs)
-- Xcode 26 (CoreSimulator earlier than 1155.4). Xcode 27 changed how simulator input is sent and is
-  not supported yet; simpane shows the screen there but input may not work.
+- macOS 15.6 or later on Apple silicon (what Xcode 26 needs; Xcode 27 needs macOS 26.6)
+- Xcode 26 or 27 (checked with 26.6 and 27.2)
 - For Android: the Android SDK's emulator (from Android Studio or the command-line tools) and
   platform-tools (adb). simpane finds the SDK through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or
   `~/Library/Android/sdk`. Android Emulators only; physical Android devices are not supported.

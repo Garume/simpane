@@ -43,7 +43,12 @@ for _ in range(100):
     time.sleep(0.2)
     if t.frames > frames and ("LIVE" in t.header() or "IDLE" in t.header()): came_back = True; break
 check("frames resume after boot", came_back, "frames %d -> %d" % (frames, t.frames))
-time.sleep(4)
+# bootstatus returns before SpringBoard can take touches; wait until it can start an app.
+for _ in range(90):
+    if subprocess.run(["xcrun", "simctl", "launch", udid, "com.apple.Preferences"], capture_output=True).returncode == 0: break
+    time.sleep(2)
+subprocess.run(["xcrun", "simctl", "terminate", udid, "com.apple.Preferences"], capture_output=True)
+time.sleep(3)
 # Input works on the new boot too (the HID client was rebuilt).
 rx, ry, rw, rh = t.screen_rect()
 before = hashlib.md5(t.screen_image().data).hexdigest()

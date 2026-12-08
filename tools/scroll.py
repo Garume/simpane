@@ -35,6 +35,24 @@ time.sleep(1)
 rx, ry, rw, rh = t.screen_rect()
 scale = rh / 874.0      # display pixels per CSS pixel on a 402 x 874 point phone
 
+def on_page():
+    """Whether the colour page is showing: every pixel of it is rgb(40, green, a multiple of 3)."""
+    image = t.screen_image()
+    if image is None: return False
+    i = (int(image.height * 0.35) * image.width + image.width // 2) * 4
+    r, b = image.data[i], image.data[i + 2]
+    return abs(r - 40) <= 3 and abs(b - round(b / 3) * 3) <= 1
+
+# Safari can take a while to show it: on its first launch Xcode 27's Safari opens on its Start Page
+# and loads the URL behind it. Measuring anything else reads nonsense.
+for attempt in range(3):
+    deadline = time.time() + 30
+    while time.time() < deadline and not on_page(): time.sleep(0.5)
+    if on_page(): break
+    subprocess.run(["xcrun", "simctl", "openurl", udid, "http://127.0.0.1:%d/" % server.server_port])
+assert on_page(), "the colour page never showed"
+time.sleep(1)
+
 def position():
     image = t.screen_image()
     i = (int(image.height * 0.35) * image.width + image.width // 2) * 4

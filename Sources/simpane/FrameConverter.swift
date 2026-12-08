@@ -5,9 +5,9 @@ import IOSurface
 import SimpaneCore
 
 /// Turns part of the simulator's framebuffer into the pixels the terminal wants: scaled to the
-/// pane, RGBA instead of BGRA, sRGB instead of Display P3. Owned by the render thread.
+/// pane, RGBA instead of BGRA, in sRGB. Owned by the render thread.
 final class FrameConverter {
-    /// Convert Display P3 to sRGB. Off, colours are passed through untouched (slightly oversaturated).
+    /// Convert a framebuffer that is not sRGB (see `FramebufferColor`) to sRGB. Off, colours are passed through untouched.
     var convertsColor = true
     private var scratch: UnsafeMutableRawPointer?
     private var scratchSize = 0
@@ -61,7 +61,7 @@ final class FrameConverter {
         guard vImagePermuteChannelsWithMaskedInsert_ARGB8888(&input, &output, map, 0x1, opaque, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { throw Failure.convert }
     }
 
-    /// The simulator renders in Display P3; the terminal treats images as sRGB.
+    /// The terminal treats images as sRGB; nil when the framebuffer is sRGB already.
     private func colorConverter(for space: CGColorSpace) -> vImageConverter? {
         if let converter, converterSpace == space { return converter }
         guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB), space != sRGB else { converter = nil; converterSpace = space; return nil }
@@ -77,8 +77,7 @@ final class FrameConverter {
     }
 
     static func colorSpace(of surface: IOSurface) -> CGColorSpace {
-        if let value = IOSurfaceCopyValue(surface, kIOSurfaceColorSpace), let space = CGColorSpace(propertyListPlist: value) { return space }
-        return CGColorSpace(name: CGColorSpace.displayP3)!
+        FramebufferColor.space(forTag: IOSurfaceCopyValue(surface, kIOSurfaceColorSpace))
     }
 
     /// Makes the four corners outside the rounded screen transparent. `screen` and `visible`

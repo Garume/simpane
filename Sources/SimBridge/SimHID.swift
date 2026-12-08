@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 
 /// Sends touches, keys and buttons straight to a booted simulator through the legacy Indigo
-/// HID transport (CoreSimulator before 1155.4, which is every Xcode up to 26).
+/// HID transport. Xcode 27 still ships it (checked with Xcode 27.2, CoreSimulator 1174.21).
 ///
 /// Based on serve-sim's HIDInjector.swift (Apache-2.0, © Evan Bacon), which in turn follows idb.
 public final class SimHID: @unchecked Sendable {
