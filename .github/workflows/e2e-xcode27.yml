@@ -1,0 +1,36 @@
+name: E2E (Xcode 27)
+
+# The end-to-end suites on GitHub's Xcode 27 image, against throwaway simulators (an iPhone 17, and
+# an iPhone Duo when the image has its runtime). Xcode 27 is where simulator internals move first.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Environment
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -E 'iPhone 17|iPhone Duo' || true
+      - name: Build
+        run: swift build -c release
+      - name: Unit tests
+        run: swift test
+      - name: Doctor
+        run: .build/release/simpane doctor || true
+      - name: End-to-end suites
+        run: sh tools/e2e.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: e2e.com suite (no AI model)
+        run: |
+          (cd e2e && npm ci)
+          sh tools/e2ecom.sh
