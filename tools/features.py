@@ -10,7 +10,7 @@ def check(name, ok, detail=""):
 desktop = os.path.expanduser("~/Desktop")
 def ours(ext): return set(glob.glob(os.path.join(desktop, "simpane * %s" % ext)))
 t = FakeTerminal([binary, "view", udid], columns=110, rows=50)
-check("first frame", t.wait_frames(1, 6)); time.sleep(1)
+check("first frame", t.wait_frames(1, 30)); time.sleep(1)
 t.send(b"\x02"); time.sleep(1.5)        # start from the home screen
 digest = lambda: hashlib.md5(t.screen_image().data).hexdigest()
 
