@@ -4,3 +4,5 @@
 xcuserdata/
 .DS_Store
 __pycache__/
+e2e/node_modules/
+e2e/.e2e/
