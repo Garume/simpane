@@ -7,7 +7,7 @@ from fake_terminal import FakeTerminal
 binary, udid, out = sys.argv[1], sys.argv[2], sys.argv[3]
 extra = sys.argv[4:]
 t = FakeTerminal([binary, "view", udid, "--stats"] + extra, columns=80, rows=50)
-assert t.wait_frames(1, timeout=6), "no first frame"
+assert t.wait_frames(1, timeout=30), "no first frame"
 time.sleep(1.0)
 t.send(b"\x02"); time.sleep(1.5)        # start from the home screen
 rx, ry, rw, rh = t.screen_rect()
