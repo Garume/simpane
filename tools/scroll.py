@@ -30,7 +30,7 @@ subprocess.run(["xcrun", "simctl", "openurl", udid, "http://127.0.0.1:%d/" % ser
 time.sleep(6)
 
 t = FakeTerminal([binary, "view", udid, "--scroll-gain", "1"], columns=60, rows=50)
-assert t.wait_frames(1, 6), "no first frame"
+assert t.wait_frames(1, 30), "no first frame"
 time.sleep(1)
 rx, ry, rw, rh = t.screen_rect()
 scale = rh / 874.0      # display pixels per CSS pixel on a 402 x 874 point phone

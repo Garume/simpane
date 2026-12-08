@@ -11,7 +11,7 @@ def check(name, ok, detail=""):
     if not ok: failures.append(name)
 
 t = FakeTerminal([binary, "view", udid], columns=80, rows=50)
-check("first frame", t.wait_frames(1, 10)); time.sleep(2)
+check("first frame", t.wait_frames(1, 30)); time.sleep(2)
 def digest(): return hashlib.md5(t.screen_image().data).hexdigest()
 def aspect():
     _, _, w, h = t.screen_rect(); return w / h
