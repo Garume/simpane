@@ -27,10 +27,13 @@ jobs:
         run: .build/release/simpane doctor || true
       - name: End-to-end suites
         run: sh tools/e2e.sh
+      # The e2e.com suite runs even when the suites before it failed: it checks something else.
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version: 24
       - name: e2e.com suite (no AI model)
+        if: ${{ !cancelled() }}
         run: |
           (cd e2e && npm ci)
           sh tools/e2ecom.sh
