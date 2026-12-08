@@ -24,10 +24,21 @@ Return. Esc closes it.
 | Scroll speed | ← and → change how far a scroll moves. Remembered between runs. |
 | Show logs | Opens the log panel. |
 | Open in SimFleet | Opens this device's page on the [SimFleet](https://www.npmjs.com/package/simfleet) dashboard. Its detail names the agents SimFleet has on the device. |
+| Fold | iPhone Duo only. Moves the hinge to the next pose: closed → open flat → half open → closed. simpane shows whichever screen is in use. |
 | Open in Simulator.app | Shows the simulator in Simulator.app (Device Hub from Xcode 27), through SimFleet when it runs. iOS only. |
 
 With `--app BUNDLE_ID`, three more appear: **Test notification** (a push notification to your app),
 **Allow all permissions**, and **Reset permissions**.
+
+## iPhone Duo
+
+The iPhone Duo (Xcode 27) has a cover screen outside and a larger screen inside. simpane shows the one in use, as
+SpringBoard reports it, so a fold made in Device Hub is followed too. The inner screen's home screen is landscape:
+simpane turns its picture upright and turns your clicks to match. Screenshots and recordings capture the screen in
+use.
+
+**Fold** sends the hinge angle the way Device Hub does, from a small helper inside the simulator. simpane builds
+the helper with Xcode's iOS Simulator SDK the first time you fold, and keeps it in `~/Library/Caches/simpane`.
 
 ## SimFleet
 

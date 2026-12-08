@@ -20,7 +20,15 @@ public final class SimHID: @unchecked Sendable {
     private typealias SendFunction = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer, ObjCBool, AnyObject?, AnyObject?) -> Void
 
     private static let sendSelector = NSSelectorFromString("sendWithMessage:freeWhenDone:completionQueue:completion:")
-    private static let touchTarget: UInt32 = 0x32, buttonTarget: Int32 = 0x33
+    private static let buttonTarget: Int32 = 0x33
+    /// The digitizer that touches go to. 0x32 is the screen of every single-screen device; the
+    /// iPhone Duo has one per panel (see `DuoPanel.touchTarget`).
+    public static let defaultTouchTarget: UInt32 = 0x32
+    private var target = SimHID.defaultTouchTarget
+    public var touchTarget: UInt32 {
+        get { lock.withLock { target } }
+        set { lock.withLock { target = newValue } }
+    }
 
     public let udid: String
     private let lock = NSLock()
@@ -54,7 +62,7 @@ public final class SimHID: @unchecked Sendable {
         guard let mouse else { return false }
         var point = CGPoint(x: min(1, max(0, x)), y: min(1, max(0, y)))
         // NSSize(1, 1) makes the point a ratio of the screen, as Simulator.app does.
-        return send(mouse(&point, nil, Self.touchTarget, down ? 1 : 2, 1.0, 1.0, edge))
+        return send(mouse(&point, nil, touchTarget, down ? 1 : 2, 1.0, 1.0, edge))
     }
 
     /// A USB HID keyboard usage (page 7).

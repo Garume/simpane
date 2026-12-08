@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import IOSurface
 import SimBridge
@@ -9,11 +10,17 @@ final class IOSDevice: Device {
     var platform: Platform { .ios }
     private var udid: String { info.id }
 
-    init(_ info: DeviceInfo) { self.info = info }
+    /// An iPhone Duo's hinge and screens; nil for every other device.
+    let duo: DuoController?
 
-    func makeScreen() -> ScreenFeed { IOSScreen(udid: udid) }
+    init(_ info: DeviceInfo) {
+        self.info = info
+        duo = DuoPanel.isDuo(deviceType: info.deviceType) || DuoPanel.isDuo(deviceType: info.name) ? DuoController(udid: info.id) : nil
+    }
+
+    func makeScreen() -> ScreenFeed { IOSScreen(udid: udid, duo: duo) }
     func makeInput() -> Result<DeviceInput, Failure> {
-        do { return .success(IOSInput(try SimHID(udid: udid))) }
+        do { return .success(IOSInput(try SimHID(udid: udid), duo: duo)) }
         catch { return .failure(Failure("the simulator is not reachable")) }
     }
     func refreshedInfo() -> DeviceInfo? { SimRuntime.simulator(udid: udid).map(DeviceInfo.init) }
@@ -24,7 +31,11 @@ final class IOSDevice: Device {
     }
 
     var buttons: [Viewer.Action] { [.home, .lock, .reload] }
-    var tools: Set<Viewer.Tool> { [.reload, .devMenu, .shake, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed, .fleet, .simulatorApp] }
+    var tools: Set<Viewer.Tool> {
+        var tools: Set<Viewer.Tool> = [.reload, .devMenu, .shake, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed, .fleet, .simulatorApp]
+        if duo != nil { tools.insert(.fold) }
+        return tools
+    }
     var keyboardLayout: KeyboardLayout? { nil }
     var movieExtension: String { "mov" }
 
@@ -80,9 +91,11 @@ final class IOSDevice: Device {
         return grant ? "\(app) may use everything" : "\(app) will ask for permissions again"
     }
 
-    func screenshot(to url: URL) throws { try Shell.simctl(["io", udid, "screenshot", "--type=png", url.path], timeout: 20) }
+    /// simctl captures the Duo's cover screen unless told otherwise, even while the inner one is in use.
+    private var displayArgument: [String] { duo.map { ["--display=\($0.current.simctlDisplay)"] } ?? [] }
+    func screenshot(to url: URL) throws { try Shell.simctl(["io", udid, "screenshot", "--type=png"] + displayArgument + [url.path], timeout: 20) }
     func startRecording() throws -> ScreenRecording {
-        try Recording(udid: udid, movie: FileManager.default.temporaryDirectory.appendingPathComponent("simpane-\(UUID().uuidString).mov"))
+        try Recording(udid: udid, movie: FileManager.default.temporaryDirectory.appendingPathComponent("simpane-\(UUID().uuidString).mov"), options: displayArgument)
     }
 
     func logTail(app: String?) throws -> LogTail {
@@ -103,18 +116,39 @@ final class IOSDevice: Device {
 /// SimBridge's ScreenSource as a ScreenFeed.
 final class IOSScreen: ScreenFeed, @unchecked Sendable {
     private let source: ScreenSource
-    init(udid: String) { source = ScreenSource(udid: udid) }
+    private let duo: DuoController?
+    private let turned = TurnedFrame()
+    init(udid: String, duo: DuoController?) {
+        source = ScreenSource(udid: udid)
+        self.duo = duo
+        // Show whichever Duo screen is in use.
+        duo?.observe { [source] panel in source.prefer(width: panel.size.width, height: panel.size.height) }
+        // A turn changes the picture without new pixels: draw it again.
+        duo?.observeTurns { [source] in source.onChange?() }
+    }
 
     var onChange: (@Sendable () -> Void)? { get { source.onChange } set { source.onChange = newValue } }
     var onState: (@Sendable (String?) -> Void)? { get { source.onState } set { source.onState = newValue } }
-    func start() { source.start() }
-    func stop() { source.stop() }
+    func start() { source.start(); duo?.start() }
+    func stop() { source.stop(); duo?.stop() }
     var hasFrame: Bool { source.current() != nil }
     func setDisplaySize(width: Int, height: Int) {}
 
     func withFrame<T>(_ body: (FrameAccess) throws -> T) rethrows -> T? {
         guard let surface = source.current() else { return nil }
         guard IOSurfaceGetPixelFormat(surface) == 0x42475241 /* 'BGRA' */, IOSurfaceLock(surface, .readOnly, nil) == kIOReturnSuccess else { return nil }
+        // A Duo screen in landscape: stand the picture upright in a copy.
+        let shown = DuoPanel(width: IOSurfaceGetWidth(surface), height: IOSurfaceGetHeight(surface))
+        if let duo, let shown { duo.noteShown(shown) }
+        if let duo, let shown, case let turns = duo.turns(for: shown), turns != 0 {
+            let rotated = turned.rotate(surface, turns: turns)
+            IOSurfaceUnlock(surface, .readOnly, nil)
+            guard let rotated else { return nil }
+            return try turned.lock.withLock {
+                try body(FrameAccess(base: UnsafeRawPointer(rotated.base), width: rotated.width, height: rotated.height, bytesPerRow: rotated.width * 4,
+                                     layout: .bgra(FrameConverter.colorSpace(of: surface)), stamp: { rotated.stamp }))
+            }
+        }
         defer { IOSurfaceUnlock(surface, .readOnly, nil) }
         // The surface is recycled in place: the simulator can redraw while we read. Its seed tells.
         let frame = FrameAccess(base: UnsafeRawPointer(IOSurfaceGetBaseAddress(surface)), width: IOSurfaceGetWidth(surface), height: IOSurfaceGetHeight(surface),
@@ -132,11 +166,61 @@ final class IOSScreen: ScreenFeed, @unchecked Sendable {
 /// SimBridge's SimHID as a DeviceInput.
 final class IOSInput: DeviceInput, @unchecked Sendable {
     let hid: SimHID
+    private let duo: DuoController?
     private let udid: String
-    init(_ hid: SimHID) { self.hid = hid; udid = hid.udid }
-    func touch(down: Bool, x: Double, y: Double, edge: UInt32) -> Bool { hid.touch(down: down, x: x, y: y, edge: edge) }
+    init(_ hid: SimHID, duo: DuoController?) {
+        self.hid = hid; udid = hid.udid; self.duo = duo
+    }
+    func touch(down: Bool, x: Double, y: Double, edge: UInt32) -> Bool {
+        // The picture was stood upright for a Duo screen in landscape; touches go to the framebuffer's own axes.
+        // On a Duo, touches go to the screen being shown.
+        var point = (x: x, y: y)
+        if let duo {
+            let screen = duo.touchPanel
+            hid.touchTarget = screen.touchTarget
+            point = DuoPanel.framebufferPoint(x: x, y: y, turns: duo.turns(for: screen))
+        }
+        return hid.touch(down: down, x: point.x, y: point.y, edge: edge)
+    }
     func key(usage: UInt32, down: Bool) -> Bool { hid.key(usage: usage, down: down) }
     func reconnect() { hid.reconnect() }
     func setPasteboard(_ text: String) throws { try Shell.simctl(["pbcopy", udid], input: Data(text.utf8), timeout: 10) }
     var pasteModifier: UInt32 { HIDKeys.leftCommand }
 }
+
+/// A framebuffer's picture turned upright, kept until the framebuffer changes.
+final class TurnedFrame: @unchecked Sendable {
+    struct Pixels { let base: UnsafeMutableRawPointer; let width: Int; let height: Int; let stamp: UInt64 }
+    let lock = NSLock()
+    private var buffer: UnsafeMutableRawPointer?, capacity = 0
+    private var last: (id: IOSurfaceID, seed: UInt32, turns: Int)?
+    private var pixels: Pixels?
+
+    deinit { buffer?.deallocate() }
+
+    /// Call with the surface locked for reading. Nil when vImage fails.
+    func rotate(_ surface: IOSurface, turns: Int) -> Pixels? {
+        lock.withLock { () -> Pixels? in
+            let id = IOSurfaceGetID(surface), seed = IOSurfaceGetSeed(surface)
+            if let last, last.id == id, last.seed == seed, last.turns == turns, let pixels { return pixels }
+            let w = IOSurfaceGetWidth(surface), h = IOSurfaceGetHeight(surface)
+            let (outW, outH) = turns % 2 == 1 ? (h, w) : (w, h)
+            if capacity < outW * outH * 4 {
+                buffer?.deallocate()
+                capacity = outW * outH * 4
+                buffer = UnsafeMutableRawPointer.allocate(byteCount: capacity, alignment: 64)
+            }
+            guard let buffer else { return nil }
+            var input = vImage_Buffer(data: IOSurfaceGetBaseAddress(surface), height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: IOSurfaceGetBytesPerRow(surface))
+            var output = vImage_Buffer(data: buffer, height: vImagePixelCount(outH), width: vImagePixelCount(outW), rowBytes: outW * 4)
+            // Quarter turns counterclockwise, as vImage counts them.
+            let rotation = UInt8(((turns % 4) + 4) % 4)
+            var black: [UInt8] = [0, 0, 0, 255]
+            guard vImageRotate90_ARGB8888(&input, &output, rotation, &black, vImage_Flags(kvImageNoFlags)) == kvImageNoError else { return nil }
+            last = (id, seed, turns)
+            pixels = Pixels(base: buffer, width: outW, height: outH, stamp: UInt64(seed) | (UInt64(turns) << 40))
+            return pixels
+        }
+    }
+}
+
