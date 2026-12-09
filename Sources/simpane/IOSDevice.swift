@@ -81,7 +81,7 @@ final class IOSDevice: Device {
 
     func screenshot(to url: URL) throws { try Shell.simctl(["io", udid, "screenshot", "--type=png", url.path], timeout: 20) }
     func startRecording() throws -> ScreenRecording {
-        try Recording(udid: udid, movie: FileManager.default.temporaryDirectory.appendingPathComponent("simpane-\(UUID().uuidString).mov"))
+        try IOSRecording(udid: udid, movie: FileManager.default.temporaryDirectory.appendingPathComponent("simpane-\(UUID().uuidString).mov"))
     }
 
     func logTail(app: String?) throws -> LogTail {
