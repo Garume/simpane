@@ -219,3 +219,15 @@ public func cornerCoverage(radius: Double) -> (size: Int, values: [UInt8]) {
     }
     return (size, values)
 }
+
+/// The highlighted row of a list panel.
+public enum ListCursor {
+    /// Where ↑ or ↓ moves the highlight from `index` in a list of `count` rows; nil for any other key.
+    public static func step(_ index: Int, key: String, count: Int) -> Int? {
+        switch key {
+        case "up": return max(0, index - 1)
+        case "down": return min(max(0, count - 1), index + 1)
+        default: return nil
+        }
+    }
+}

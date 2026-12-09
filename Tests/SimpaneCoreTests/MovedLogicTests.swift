@@ -82,3 +82,14 @@ final class TextLogicTests: XCTestCase {
         XCTAssertEqual(Elapsed.clock(3600), "60:00")
     }
 }
+
+final class ListCursorTests: XCTestCase {
+    func testArrowsMoveWithinTheList() {
+        XCTAssertEqual(ListCursor.step(2, key: "up", count: 5), 1)
+        XCTAssertEqual(ListCursor.step(0, key: "up", count: 5), 0)
+        XCTAssertEqual(ListCursor.step(3, key: "down", count: 5), 4)
+        XCTAssertEqual(ListCursor.step(4, key: "down", count: 5), 4)
+        XCTAssertEqual(ListCursor.step(0, key: "down", count: 0), 0)   // an empty list stays at 0
+        XCTAssertNil(ListCursor.step(2, key: "return", count: 5))
+    }
+}

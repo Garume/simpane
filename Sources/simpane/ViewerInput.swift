@@ -49,9 +49,8 @@ extension Viewer {
     func handleKey(_ key: String) {
         if let index = moreIndex {
             let list = moreActions()
+            if let next = ListCursor.step(index, key: key, count: list.count) { moreIndex = next; chromeDirty = true; return }
             switch key {
-            case "up": moreIndex = max(0, index - 1)
-            case "down": moreIndex = min(list.count - 1, index + 1)
             case "return": if list.indices.contains(index) { closePanels(); perform(list[index].action) }
             case "escape": closePanels()
             default: break
@@ -59,9 +58,8 @@ extension Viewer {
             chromeDirty = true; return
         }
         if let items = menu {
+            if let next = ListCursor.step(menuIndex, key: key, count: items.count) { menuIndex = next; chromeDirty = true; return }
             switch key {
-            case "up": menuIndex = max(0, menuIndex - 1)
-            case "down": menuIndex = min(max(0, items.count - 1), menuIndex + 1)
             case "return": if items.indices.contains(menuIndex) { perform(.select(items[menuIndex].configKey)) }
             case "escape", "ctrl+p": closePanels()
             default: break
@@ -70,9 +68,8 @@ extension Viewer {
         }
         if let index = tools {
             let list = toolList()
+            if let next = ListCursor.step(index, key: key, count: list.count) { tools = next; chromeDirty = true; return }
             switch key {
-            case "up": tools = max(0, index - 1)
-            case "down": tools = min(list.count - 1, index + 1)
             case "return": if list.indices.contains(index) { runTool(list[index].tool) }
             case "left", "right": if list.indices.contains(index), list[index].tool == .scrollSpeed { stepScrollSpeed(key == "right" ? 1 : -1) }
             case "escape", "ctrl+t": closePanels()
@@ -83,9 +80,8 @@ extension Viewer {
         }
         if let open = picker {
             let all = FrameFinish.allCases
+            if let next = ListCursor.step(open.index, key: key, count: all.count) { previewFrame(all[next]); chromeDirty = true; return }
             switch key {
-            case "up": previewFrame(all[max(0, open.index - 1)])
-            case "down": previewFrame(all[min(all.count - 1, open.index + 1)])
             case "return", "ctrl+f": closeFramePicker(keep: true)
             case "escape": closeFramePicker(keep: false)
             default: break
