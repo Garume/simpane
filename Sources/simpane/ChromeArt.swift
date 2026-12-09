@@ -103,18 +103,15 @@ final class ImageUploader {
         reap()
         sequence = (sequence + 1) % 1_000_000
         let name = "/simpane.\(getpid()).u\(sequence)", size = width * height * 4
-        let descriptor = sp_shm_create(name, size)
-        guard descriptor >= 0 else { return }
-        defer { close(descriptor) }
-        guard let memory = mmap(nil, size, PROT_READ | PROT_WRITE, MAP_SHARED, descriptor, 0), memory != MAP_FAILED else { sp_shm_unlink(name); return }
+        guard let memory = SharedMemory.create(name: name, size: size) else { return }
         draw(memory)
         munmap(memory, size)
-        writer.write("\u{1b}7\u{1b}[\(row);\(column)H\u{1b}_Ga=T,f=32,t=s,s=\(width),v=\(height),S=\(size),i=\(id),p=1,C=1,z=\(z),q=2;" +
-                     Data(name.utf8).base64EncodedString() + "\u{1b}\\\u{1b}8")
+        // Saves and restores the cursor around the image, so text drawn next lands where it was.
+        writer.write("\u{1b}7" + KittyGraphics.transmit(name: name, width: width, height: height, id: id, z: z, quiet: true, at: (column, row, 0, 0)) + "\u{1b}8")
         outstanding.append((name, uptime()))
     }
 
-    func remove(id: Int) { writer.write("\u{1b}_Ga=d,d=I,i=\(id),q=2\u{1b}\\") }
+    func remove(id: Int) { writer.write(KittyGraphics.delete(id: id)) }
 
     /// Frees shared memory the terminal never picked up.
     func reap(all: Bool = false) {

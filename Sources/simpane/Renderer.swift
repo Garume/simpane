@@ -4,41 +4,6 @@ import Foundation
 import SimBridge
 import SimpaneCore
 
-/// Serialises everything written to the terminal: the render thread and the UI thread both write.
-final class TerminalWriter: @unchecked Sendable {
-    private let lock = NSRecursiveLock()
-    private let descriptor: Int32
-    init(descriptor: Int32 = 1) { self.descriptor = descriptor }
-
-    /// Keeps other threads' writes out until `body` returns, so a synchronized update is not split by one.
-    func exclusively<T>(_ body: () throws -> T) rethrows -> T {
-        lock.lock(); defer { lock.unlock() }
-        return try body()
-    }
-
-    func write(_ string: String) {
-        guard !string.isEmpty else { return }
-        var bytes = Array(string.utf8)
-        lock.lock(); defer { lock.unlock() }
-        bytes.withUnsafeMutableBytes { raw in
-            var offset = 0
-            while offset < raw.count {
-                let written = Darwin.write(descriptor, raw.baseAddress! + offset, raw.count - offset)
-                if written > 0 { offset += written }
-                else if errno != EINTR && errno != EAGAIN { return }
-            }
-        }
-    }
-}
-
-/// Metrics shared between threads.
-final class MetricsBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var metrics = Metrics()
-    func update(_ body: (inout Metrics) -> Void) { lock.lock(); body(&metrics); lock.unlock() }
-    func snapshot() -> Metrics { lock.withLock { metrics } }
-}
-
 /// Draws the phone in the terminal with the kitty graphics protocol, over shared memory.
 ///
 /// Two images: the body (id 1), redrawn only when the layout changes, and the screen (id 2),
@@ -109,7 +74,7 @@ final class Renderer: @unchecked Sendable {
         while !finished && thread != nil { condition.wait() }
         let names = outstanding.map(\.name); outstanding = []
         condition.unlock()
-        writer.write(Self.delete(Self.bodyID) + Self.delete(Self.screenID) + Self.delete(Self.veilID))
+        writer.write(KittyGraphics.delete(id: Self.bodyID) + KittyGraphics.delete(id: Self.screenID) + KittyGraphics.delete(id: Self.veilID))
         for name in names { sp_shm_unlink(name) }
     }
 
@@ -215,19 +180,9 @@ final class Renderer: @unchecked Sendable {
         condition.lock(); sequence = (sequence + 1) % 1_000_000; let number = sequence; condition.unlock()
         // macOS limits names to 31 characters.
         let name = "/simpane.\(getpid()).\(number)"
-        let descriptor = sp_shm_create(name, size)
-        guard descriptor >= 0 else { return nil }
-        defer { close(descriptor) }
-        guard let memory = mmap(nil, size, PROT_READ | PROT_WRITE, MAP_SHARED, descriptor, 0), memory != MAP_FAILED else { sp_shm_unlink(name); return nil }
-        return (name, memory)
+        return SharedMemory.create(name: name, size: size).map { (name, $0) }
     }
 
-    private static func delete(_ id: Int) -> String { "\u{1b}_Ga=d,d=I,i=\(id),q=2\u{1b}\\" }
-    private static func transmit(name: String, width: Int, height: Int, id: Int, z: Int, quiet: Bool, at place: (column: Int, row: Int, offsetX: Int, offsetY: Int)) -> String {
-        let offset = (place.offsetX > 0 ? ",X=\(place.offsetX)" : "") + (place.offsetY > 0 ? ",Y=\(place.offsetY)" : "")
-        return "\u{1b}[\(place.row);\(place.column)H\u{1b}_Ga=T,f=32,t=s,s=\(width),v=\(height),S=\(width * height * 4),i=\(id),p=1\(offset),C=1,z=\(z)\(quiet ? ",q=2" : "");" +
-            Data(name.utf8).base64EncodedString() + "\u{1b}\\"
-    }
 
     private var interval: UnsafeMutableRawPointer?
     private var timebase = mach_timebase_info_data_t()
@@ -241,14 +196,14 @@ final class Renderer: @unchecked Sendable {
         }
         defer { if let interval { _ = sp_interval_finish(interval) } }
         guard let viewport else {
-            if layoutChanged { writer.write(Self.delete(Self.bodyID) + Self.delete(Self.screenID) + Self.delete(Self.veilID)) }
+            if layoutChanged { writer.write(KittyGraphics.delete(id: Self.bodyID) + KittyGraphics.delete(id: Self.screenID) + KittyGraphics.delete(id: Self.veilID)) }
             return false
         }
         var output = "", sentNames: [String] = [], sentScreen = false
         if layoutChanged, let body = makeSharedMemory(viewport.canvasWidth * viewport.canvasHeight * 4) {
             BodyArtist.draw(viewport, into: body.memory)
             munmap(body.memory, viewport.canvasWidth * viewport.canvasHeight * 4)
-            output += Self.transmit(name: body.name, width: viewport.canvasWidth, height: viewport.canvasHeight, id: Self.bodyID, z: Self.bodyZ, quiet: true,
+            output += KittyGraphics.transmit(name: body.name, width: viewport.canvasWidth, height: viewport.canvasHeight, id: Self.bodyID, z: Self.bodyZ, quiet: true,
                                     at: (viewport.column, viewport.row, 0, 0))
             sentNames.append(body.name)
         }
@@ -269,7 +224,7 @@ final class Renderer: @unchecked Sendable {
                     torn = frame.stamp() != stamp
                     FrameConverter.roundCorners(screen.memory, visible: visible, screen: viewport.screenRect, coverage: corners(for: viewport))
                     convertEnded = uptime()
-                    output += Self.transmit(name: screen.name, width: visible.width, height: visible.height, id: Self.screenID, z: Self.screenZ, quiet: false,
+                    output += KittyGraphics.transmit(name: screen.name, width: visible.width, height: visible.height, id: Self.screenID, z: Self.screenZ, quiet: false,
                                             at: viewport.placement(x: visible.x, y: visible.y))
                     sentNames.append(screen.name); sentScreen = true
                     frameSize = (frame.width, frame.height)
@@ -278,10 +233,10 @@ final class Renderer: @unchecked Sendable {
                 }
             }
         }
-        if !sentScreen, layoutChanged { output += Self.delete(Self.screenID) }
+        if !sentScreen, layoutChanged { output += KittyGraphics.delete(id: Self.screenID) }
         if layoutChanged {
             if veil, let made = makeVeil(viewport) { output += made.command; sentNames.append(made.name) }
-            else { output += Self.delete(Self.veilID) }
+            else { output += KittyGraphics.delete(id: Self.veilID) }
         }
         guard !output.isEmpty else { return false }
         // Synchronized output: the terminal shows the body and the screen together, never one without the other.
@@ -310,7 +265,7 @@ final class Renderer: @unchecked Sendable {
 
     /// Shows or takes away the veil, outside a screen frame.
     private func drawVeil(_ viewport: Viewport?, on: Bool) {
-        guard on, let viewport, let made = makeVeil(viewport) else { writer.write(Self.delete(Self.veilID)); return }
+        guard on, let viewport, let made = makeVeil(viewport) else { writer.write(KittyGraphics.delete(id: Self.veilID)); return }
         writer.write(made.command)
         condition.lock(); outstanding.append((made.name, uptime())); condition.unlock()
     }
@@ -325,7 +280,7 @@ final class Renderer: @unchecked Sendable {
         FrameConverter.roundCorners(veil.memory, visible: visible, screen: viewport.screenRect, coverage: corners(for: viewport))
         let bytes = veil.memory.assumingMemoryBound(to: UInt8.self)
         for index in stride(from: 3, to: count * 4, by: 4) { bytes[index] = UInt8(Int(bytes[index]) * Self.veilAlpha / 255) }
-        let command = Self.transmit(name: veil.name, width: visible.width, height: visible.height, id: Self.veilID, z: Self.veilZ, quiet: true,
+        let command = KittyGraphics.transmit(name: veil.name, width: visible.width, height: visible.height, id: Self.veilID, z: Self.veilZ, quiet: true,
                                     at: viewport.placement(x: visible.x, y: visible.y))
         return (command, veil.name)
     }
@@ -337,60 +292,5 @@ final class Renderer: @unchecked Sendable {
         let coverage = cornerCoverage(radius: radius)
         cornerCache = (radius, coverage)
         return coverage
-    }
-}
-
-/// Draws the phone's metal body, bezel and side buttons, with a black screen.
-/// Adapted from terminal-phone's PhoneRenderer.compose (MIT, © 2026 Govijr).
-enum BodyArtist {
-    private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
-
-    static func draw(_ v: Viewport, into memory: UnsafeMutableRawPointer) {
-        guard let context = CGContext(data: memory, width: v.canvasWidth, height: v.canvasHeight, bitsPerComponent: 8, bytesPerRow: v.canvasWidth * 4, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return }
-        let f = v.frame, s = v.scale, height = Double(v.canvasHeight)
-        context.clear(CGRect(x: 0, y: 0, width: v.canvasWidth, height: v.canvasHeight))
-        // Device points (top-left origin) to canvas pixels (bottom-left origin).
-        func rect(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGRect {
-            CGRect(x: v.originX + x * s, y: height - (v.originY + (y + h) * s), width: w * s, height: h * s)
-        }
-        func rounded(_ r: CGRect, _ radius: Double) -> CGPath {
-            let radius = min(radius * s, r.width / 2, r.height / 2)
-            return CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
-        }
-        let rim = DeviceFrame.rim, finish = f.finish
-        // Side buttons. iPhone: action, volume up, volume down on the left; side button on the right. Pixel: power, then volume, on the right.
-        context.setFillColor(color(finish.buttons))
-        for b in f.buttons { context.addPath(rounded(rect(b.x, b.y, b.width, b.height), 1.5)) }
-        context.fillPath()
-        // The metal band: a diagonal sheen, then a polished edge highlight. The black bezel sits on top.
-        let outline = f.body
-        let body = rect(outline.x, outline.y, outline.width, outline.height)
-        context.saveGState()
-        context.addPath(rounded(body, f.screenRadius + f.inset)); context.clip()
-        let sheen = [mix(finish.band, 0xffffff, 0.22), finish.band, mix(finish.band, 0x000000, 0.12), mix(finish.band, 0xffffff, 0.08), mix(finish.band, 0x000000, 0.22)]
-        if let gradient = CGGradient(colorsSpace: space, colors: sheen.map { color($0) } as CFArray, locations: [0, 0.35, 0.6, 0.78, 1]) {
-            context.drawLinearGradient(gradient, start: CGPoint(x: body.minX, y: body.maxY), end: CGPoint(x: body.maxX, y: body.minY), options: [])
-        }
-        context.restoreGState()
-        context.addPath(rounded(body.insetBy(dx: 0.6 * s, dy: 0.6 * s), f.screenRadius + f.inset - 0.6))
-        context.setStrokeColor(color(finish.highlight, 0.7)); context.setLineWidth(max(1, 0.8 * s)); context.strokePath()
-        // The bezel is black right through, so the screen image's rounded corners blend into it.
-        context.addPath(rounded(body.insetBy(dx: rim * s, dy: rim * s), f.screenRadius + DeviceFrame.bezel))
-        context.setFillColor(color(0x050506)); context.fillPath()
-        context.addPath(rounded(rect(f.screenX, f.screenY, f.screenWidth, f.screenHeight), f.screenRadius))
-        context.setFillColor(color(0x000000)); context.fillPath()
-        context.flush()
-    }
-
-    private static func color(_ hex: UInt32, _ alpha: Double = 1) -> CGColor {
-        CGColor(srgbRed: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255, alpha: alpha)
-    }
-    private static func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
-        func channel(_ shift: UInt32) -> UInt32 {
-            let value = Double((a >> shift) & 255) * (1 - t) + Double((b >> shift) & 255) * t
-            return UInt32(value.rounded()) << shift
-        }
-        return channel(16) | channel(8) | channel(0)
     }
 }
