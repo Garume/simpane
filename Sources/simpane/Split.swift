@@ -1,4 +1,5 @@
 import Foundation
+import SimpaneCore
 
 /// Opens simpane in a new Ghostty split next to the pane it was started from.
 enum Split {
@@ -6,10 +7,10 @@ enum Split {
         guard let code = ["right": "GSrt", "left": "GSlf", "down": "GSdn", "up": "GSup"][direction] else {
             throw Failure("--split must be right, left, down or up")
         }
-        let quoted = command.map(quote).joined(separator: " ")
+        let quoted = command.map(ShellQuote.quote).joined(separator: " ")
         let process = Process(), errors = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-l", "JavaScript", "-e", ghosttyScript, callerTTY() ?? "", FileManager.default.currentDirectoryPath, code, "/bin/sh -c " + quote(quoted)]
+        process.arguments = ["-l", "JavaScript", "-e", ghosttyScript, callerTTY() ?? "", FileManager.default.currentDirectoryPath, code, "/bin/sh -c " + ShellQuote.quote(quoted)]
         process.standardOutput = FileHandle.nullDevice; process.standardError = errors
         try process.run()
         process.waitUntilExit()
@@ -18,10 +19,6 @@ enum Split {
             throw Failure("Could not open a split in Ghostty: \(detail.isEmpty ? "no details" : detail)\n" +
                           "Allow your terminal to control Ghostty in System Settings → Privacy & Security → Automation,\nor split the pane yourself and run:\n  \(quoted)")
         }
-    }
-
-    static func quote(_ value: String) -> String {
-        value.range(of: "^[A-Za-z0-9_./:=@%+-]+$", options: .regularExpression) != nil ? value : "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// The terminal device of this command or its nearest ancestor that has one. An agent's

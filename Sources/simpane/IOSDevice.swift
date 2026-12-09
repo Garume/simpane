@@ -95,7 +95,7 @@ final class IOSDevice: Device {
             }
             arguments += ["--predicate", predicate]
         }
-        return try LogTail(executable: "/usr/bin/xcrun", arguments: arguments, parse: LogTail.parseAppleLog)
+        return try LogTail(executable: "/usr/bin/xcrun", arguments: arguments, parse: LogLine.parseAppleLog)
     }
 }
 

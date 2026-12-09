@@ -51,7 +51,7 @@ extension Viewer {
             bar.moreOpen = moreIndex != nil
             if let recording {
                 let elapsed = Date().timeIntervalSince(recording.started), seconds = Int(elapsed)
-                bar.recording = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                bar.recording = Elapsed.clock(seconds)
                 deadlines.append(now + 1 - elapsed.truncatingRemainder(dividingBy: 1))
             }
             switch link {
@@ -229,7 +229,7 @@ extension Viewer {
             case .record:
                 if let recording {
                     let seconds = Int(Date().timeIntervalSince(recording.started))
-                    button = .init(action: action, symbol: "stop.fill", label: String(format: "%d:%02d", seconds / 60, seconds % 60), tint: .red, active: true)
+                    button = .init(action: action, symbol: "stop.fill", label: Elapsed.clock(seconds), tint: .red, active: true)
                 } else { button = .init(action: action, symbol: "record.circle", label: "Record") }
             case .zoomIn: button = .init(action: action, symbol: "plus.magnifyingglass", label: "Zoom in")
             case .zoomToggle: button = .init(action: action, symbol: "", label: abs(zoom - 1) < 0.01 ? "Fit" : "\(Int((zoom * 100).rounded()))%")

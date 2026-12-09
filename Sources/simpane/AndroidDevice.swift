@@ -107,15 +107,12 @@ final class AndroidDevice: Device {
         demoMode = clean
     }
 
-    static let fontScales = [0.85, 1.0, 1.15, 1.3, 1.5, 1.8, 2.0]
-    static func describe(fontScale: Double) -> String { "\(Int((fontScale * 100).rounded()))%" }
     private func fontScale() throws -> Double { Double(try ADB.shell(link.serial(), "settings get system font_scale").trimmingCharacters(in: .whitespacesAndNewlines)) ?? 1 }
-    func textSize() throws -> String { Self.describe(fontScale: try fontScale()) }
+    func textSize() throws -> String { FontScale.describe(try fontScale()) }
     func changeTextSize(larger: Bool) throws -> String {
-        let current = try fontScale(), scales = Self.fontScales
-        let next = larger ? scales.first { $0 > current + 0.001 } ?? scales.last! : scales.last { $0 < current - 0.001 } ?? scales.first!
+        let next = FontScale.next(after: try fontScale(), larger: larger)
         _ = try ADB.shell(link.serial(), "settings put system font_scale \(next)")
-        return Self.describe(fontScale: next)
+        return FontScale.describe(next)
     }
 
     func setLocation(latitude: Double, longitude: Double) throws { try link.connect().setLocation(latitude: latitude, longitude: longitude) }
@@ -130,19 +127,10 @@ final class AndroidDevice: Device {
 
     /// The runtime permissions an app asks for, from `dumpsys package`.
     private func runtimePermissions(_ app: String, serial: String) throws -> [String] {
-        guard app.range(of: "^[A-Za-z0-9_.]+$", options: .regularExpression) != nil else { throw Failure("\(app) is not a package name") }
+        guard AndroidPackage.isName(app) else { throw Failure("\(app) is not a package name") }
         let dump = try ADB.shell(serial, "dumpsys package \(app)")
         guard dump.contains("Package [\(app)]") else { throw Failure("\(app) is not installed") }
-        var found: [String] = [], inRuntime = false
-        for line in dump.split(separator: "\n") {
-            let text = line.trimmingCharacters(in: .whitespaces)
-            if text.hasPrefix("runtime permissions:") { inRuntime = true; continue }
-            if inRuntime {
-                guard text.contains(": granted=") else { if !text.isEmpty, !text.hasPrefix("android.permission"), !text.contains(".permission.") { inRuntime = false }; continue }
-                if let name = text.split(separator: ":").first { found.append(String(name)) }
-            }
-        }
-        return Array(Set(found)).sorted()
+        return AndroidPackage.runtimePermissions(inDump: dump)
     }
     func setPermissions(app: String, grant: Bool) throws -> String {
         let serial = try link.serial()
@@ -167,26 +155,13 @@ final class AndroidDevice: Device {
         let serial = try link.serial()
         var arguments = ["-s", serial, "logcat", "-v", "threadtime", "-T", "50"]
         if let app {
-            guard app.range(of: "^[A-Za-z0-9_.]+$", options: .regularExpression) != nil else { throw Failure("\(app) is not a package name") }
+            guard AndroidPackage.isName(app) else { throw Failure("\(app) is not a package name") }
             let listing = try ADB.shell(serial, "pm list packages -U \(app)")
             guard let line = listing.split(separator: "\n").first(where: { $0.hasPrefix("package:\(app) ") }),
                   let uid = line.split(separator: ":").last.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) else { throw Failure("\(app) is not installed") }
             arguments += ["--uid=\(uid)"]
         }
-        return try LogTail(executable: adb, arguments: arguments, parse: LogTail.parseLogcat)
-    }
-}
-
-extension LogTail {
-    /// `logcat -v threadtime`: `12-07 13:40:01.123  1234  1250 I Tag     : message`.
-    @Sendable static func parseLogcat(_ raw: String) -> Line? {
-        let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !line.isEmpty, !line.hasPrefix("--------- beginning of") else { return nil }
-        let parts = line.split(separator: " ", maxSplits: 5, omittingEmptySubsequences: true)
-        if parts.count == 6, parts[0].range(of: "^\\d{2}-\\d{2}$", options: .regularExpression) != nil, parts[4].count == 1 {
-            return Line(time: String(parts[1].prefix(12)), level: parts[4].first, text: String(parts[5]).trimmingCharacters(in: .whitespaces))
-        }
-        return Line(time: "", level: nil, text: line)
+        return try LogTail(executable: adb, arguments: arguments, parse: LogLine.parseLogcat)
     }
 }
 
@@ -333,7 +308,7 @@ final class AndroidScreen: ScreenFeed, @unchecked Sendable {
 /// Each adb call takes a few hundred milliseconds, so keys that arrive meanwhile wait and go together in the next call,
 /// in order. Modifiers are held here and sent as key combinations.
 final class ShellKeys: @unchecked Sendable {
-    enum Command: Equatable { case keys([Int]), combination([Int]) }
+    typealias Command = AndroidKeyCommand
     private let link: EmulatorLink
     private let queue = DispatchQueue(label: "simpane.android.keys", qos: .userInteractive)
     private let lock = NSLock()
@@ -344,21 +319,6 @@ final class ShellKeys: @unchecked Sendable {
     private var held = Set<UInt32>()
 
     init(link: EmulatorLink) { self.link = link }
-
-    /// Adds a command, joining a run of plain key presses into one.
-    static func append(_ command: Command, to list: inout [Command]) {
-        if case .keys(let more) = command, case .keys(let earlier)? = list.last { list[list.count - 1] = .keys(earlier + more) }
-        else { list.append(command) }
-    }
-    /// One shell line for the commands, run in order.
-    static func script(_ commands: [Command]) -> String {
-        commands.map { command in
-            switch command {
-            case .keys(let codes): return "input keyevent " + codes.map(String.init).joined(separator: " ")
-            case .combination(let codes): return "input keycombination " + codes.map(String.init).joined(separator: " ")
-            }
-        }.joined(separator: "; ")
-    }
 
     func key(usage: UInt32, down: Bool) -> Bool {
         if HIDKeys.isModifier(usage) { lock.withLock { if down { held.insert(usage) } else { held.remove(usage) } }; return true }
@@ -372,7 +332,7 @@ final class ShellKeys: @unchecked Sendable {
     }
     func send(_ command: Command) {
         let start: Bool = lock.withLock {
-            Self.append(command, to: &pending)
+            Command.append(command, to: &pending)
             guard !running else { return false }
             running = true
             return true
@@ -387,7 +347,7 @@ final class ShellKeys: @unchecked Sendable {
                 return taken
             }
             if batch.isEmpty { idle.lock(); idle.broadcast(); idle.unlock(); return }
-            if let serial = try? link.serial() { _ = try? ADB.shell(serial, Self.script(batch), timeout: 10) }
+            if let serial = try? link.serial() { _ = try? ADB.shell(serial, Command.script(batch), timeout: 10) }
         }
     }
     /// Waits until every key sent so far has been delivered (before the clipboard changes under a pending paste).
