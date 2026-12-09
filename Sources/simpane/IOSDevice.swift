@@ -30,7 +30,8 @@ final class IOSDevice: Device {
         catch let error as Failure where error.description.contains("current state: Booted") {}
     }
 
-    var buttons: [Viewer.Action] { [.home, .lock, .reload] }
+    /// A Duo gets a Fold button too, so folding does not hide in Tools.
+    var buttons: [Viewer.Action] { duo == nil ? [.home, .lock, .reload] : [.home, .lock, .fold, .reload] }
     var tools: Set<Viewer.Tool> {
         var tools: Set<Viewer.Tool> = [.reload, .devMenu, .shake, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed, .fleet, .simulatorApp]
         if duo != nil { tools.insert(.fold) }
