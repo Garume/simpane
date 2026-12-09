@@ -74,6 +74,18 @@ public enum DuoPanel: String, Sendable, Equatable {
         }
     }
 
+    /// Maps an edge of the upright picture to the framebuffer's, like `framebufferPoint`.
+    /// Edges are Indigo's: 0 none, 1 left, 2 top, 3 bottom, 4 right.
+    public static func framebufferEdge(_ edge: UInt32, turns: Int) -> UInt32 {
+        let middles: [UInt32: (Double, Double)] = [1: (0, 0.5), 2: (0.5, 0), 3: (0.5, 1), 4: (1, 0.5)]
+        guard let (x, y) = middles[edge] else { return edge }
+        let point = framebufferPoint(x: x, y: y, turns: turns)
+        if point.x == 0 { return 1 }
+        if point.y == 0 { return 2 }
+        if point.y == 1 { return 3 }
+        return 4
+    }
+
     /// Whether a device type is the Duo, by its name or identifier.
     public static func isDuo(deviceType: String) -> Bool {
         deviceType.lowercased().filter(\.isLetter).contains("iphoneduo")
