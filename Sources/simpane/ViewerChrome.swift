@@ -41,40 +41,73 @@ extension Viewer {
         let hover = hovered()
 
         // Header: one bar across the top, drawn as an image over the first two rows.
-        if !focus {
-            var bar = HeaderBar(width: cols * v.cellWidth, height: 2 * v.cellHeight, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
-            bar.device = device.name
-            bar.detail = "\(device.deviceType) · \(device.runtime)" + (agentSummary(device).map { "  ·  " + $0 } ?? "")
-            bar.viewOnly = readOnly
-            bar.menuOpen = menu != nil
-            bar.more = sidebarGeometry == nil
-            bar.moreOpen = moreIndex != nil
-            if let recording {
-                let elapsed = Date().timeIntervalSince(recording.started), seconds = Int(elapsed)
-                bar.recording = Elapsed.clock(seconds)
-                deadlines.append(now + 1 - elapsed.truncatingRemainder(dividingBy: 1))
-            }
-            switch link {
-            case .connecting(let text), .waiting(let text): bar.lamp = .busy; bar.state = text
-            case .off: bar.lamp = .off; bar.state = "OFF"
-            case .live:
-                if fps >= 0.5 { bar.lamp = .live; bar.state = "LIVE"; bar.stateNumber = "\(Int(fps.rounded())) fps" }
-                else { bar.lamp = .idle; bar.state = "IDLE" }
-            }
-            bar.hovered = hover.header
-            if bar != drawnHeader || repaint {
-                let palette = Theme.palette
-                uploader.show(id: Self.headerImageID, z: -1_073_741_826, column: 1, row: 1, width: bar.width, height: bar.height) {
-                    HeaderArtist.draw(bar, palette: palette, into: $0)
-                }
-                drawnHeader = bar
-                exportLayoutForTests()
-            }
-        } else if drawnHeader != nil {
-            uploader.remove(id: Self.headerImageID); drawnHeader = nil
-        }
+        let header = focus ? nil : headerBar(v, now: now, hover: hover.header, deadlines: &deadlines)
+        syncImage(header, \Viewer.drawnHeader, id: Self.headerImageID, z: -1_073_741_826, repaint: repaint, exportOnRemove: false,
+                  at: { (1, 1, $0.width, $0.height) }, draw: HeaderArtist.draw)
 
         // Status text on the black screen until video arrives.
+        output += splash(v, frames: frames, now: now, spin: spin, deadlines: &deadlines)
+
+        // The side bar: large buttons beside the phone.
+        let sidebar = sidebarGeometry.map { geometry -> Sidebar in
+            var bar = geometry
+            bar.buttons = sidebarButtons(now: now, deadlines: &deadlines)
+            bar.hovered = hover.sidebar
+            return bar
+        }
+        syncImage(sidebar, \Viewer.drawnSidebar, id: Self.sidebarImageID, z: -1_073_741_826, repaint: repaint, exportOnRemove: false,
+                  at: { ($0.column, $0.row, $0.width, $0.height) }, draw: SidebarArtist.draw)
+
+        if let panel = logPanel { output += drawLogs(panel) }
+
+        // The open panel, as a card beside its button or under the header.
+        let card = currentCard(viewport: v).map { card -> Card in var card = card; card.hovered = hover.card; return card }
+        syncImage(card, \Viewer.drawnCard, id: Self.cardImageID, z: -1_000_000, repaint: repaint, exportOnRemove: true,
+                  at: { ($0.column, $0.row, $0.width, $0.height) }, draw: CardArtist.draw)
+
+        // The latest action's result, over the top of the screen for a moment.
+        let toast = currentToast(now: now, deadlines: &deadlines).map { latest -> Toast in
+            let screen = v.screenRect
+            let rect = CGRect(x: (v.column - 1) * v.cellWidth + screen.x, y: (v.row - 1) * v.cellHeight + screen.y, width: screen.width, height: screen.height)
+            return Toast(text: latest.text, ok: latest.ok).placed(screen: rect, gridWidth: cols * v.cellWidth, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
+        }
+        syncImage(toast, \Viewer.drawnToast, id: Self.toastImageID, z: -999_999, repaint: repaint, exportOnRemove: true,
+                  at: { ($0.column, $0.row, $0.width, $0.height) }, draw: Toast.draw)
+
+        chromeDeadline = deadlines.min()
+        guard output != previousChrome else { return }
+        previousChrome = output
+        writer.write(output)
+    }
+
+    /// The header as it should look now.
+    private func headerBar(_ v: Viewport, now: Double, hover: HeaderBar.Part?, deadlines: inout [Double]) -> HeaderBar {
+        var bar = HeaderBar(width: columns * v.cellWidth, height: 2 * v.cellHeight, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
+        bar.device = device.name
+        bar.detail = "\(device.deviceType) · \(device.runtime)" + (agentSummary(device).map { "  ·  " + $0 } ?? "")
+        bar.viewOnly = readOnly
+        bar.menuOpen = menu != nil
+        bar.more = sidebarGeometry == nil
+        bar.moreOpen = moreIndex != nil
+        if let recording {
+            let elapsed = Date().timeIntervalSince(recording.started), seconds = Int(elapsed)
+            bar.recording = Elapsed.clock(seconds)
+            deadlines.append(now + 1 - elapsed.truncatingRemainder(dividingBy: 1))
+        }
+        switch link {
+        case .connecting(let text), .waiting(let text): bar.lamp = .busy; bar.state = text
+        case .off: bar.lamp = .off; bar.state = "OFF"
+        case .live:
+            if fps >= 0.5 { bar.lamp = .live; bar.state = "LIVE"; bar.stateNumber = "\(Int(fps.rounded())) fps" }
+            else { bar.lamp = .idle; bar.state = "IDLE" }
+        }
+        bar.hovered = hover
+        return bar
+    }
+
+    /// Status text on the black screen until video arrives, and its clickable parts; once video is up, text that erases it.
+    private func splash(_ v: Viewport, frames: Int, now: Double, spin: String, deadlines: inout [Double]) -> String {
+        var output = ""
         let screenCells = v.screenCells
         let splashRow = screenCells.row + screenCells.rows / 2 - 1
         if frames == 0 || link != .live {
@@ -114,62 +147,25 @@ extension Viewer {
                 for offset in 0..<3 { output += Box.line(column: screenCells.column, row: splashRow + offset, width: screenCells.columns, []) }
             }
         }
+        return output
+    }
 
-        // The side bar: large buttons beside the phone.
-        if let geometry = sidebarGeometry {
-            var bar = geometry
-            bar.buttons = sidebarButtons(now: now, deadlines: &deadlines)
-            bar.hovered = hover.sidebar
-            if bar != drawnSidebar || repaint {
-                let palette = Theme.palette
-                uploader.show(id: Self.sidebarImageID, z: -1_073_741_826, column: bar.column, row: bar.row, width: bar.width, height: bar.height) {
-                    SidebarArtist.draw(bar, palette: palette, into: $0)
-                }
-                drawnSidebar = bar
-                exportLayoutForTests()
-            }
-        } else if drawnSidebar != nil {
-            uploader.remove(id: Self.sidebarImageID); drawnSidebar = nil
+    /// Shows `wanted` as chrome image `id` when it differs from what was drawn (or every image is being sent again),
+    /// and takes the image away when nothing is wanted. `drawn` keeps what is on screen; the test layout follows it.
+    private func syncImage<Item: Equatable>(_ wanted: Item?, _ drawn: ReferenceWritableKeyPath<Viewer, Item?>, id: Int, z: Int, repaint: Bool, exportOnRemove: Bool,
+                                            at place: (Item) -> (column: Int, row: Int, width: Int, height: Int),
+                                            draw: (Item, Palette, UnsafeMutableRawPointer) -> Void) {
+        guard let wanted else {
+            guard self[keyPath: drawn] != nil else { return }
+            uploader.remove(id: id); self[keyPath: drawn] = nil
+            if exportOnRemove { exportLayoutForTests() }
+            return
         }
-
-        if let panel = logPanel { output += drawLogs(panel) }
-
-        // The open panel, as a card beside its button or under the header.
-        if var card = currentCard(viewport: v) {
-            card.hovered = hover.card
-            if card != drawnCard || repaint {
-                let palette = Theme.palette
-                uploader.show(id: Self.cardImageID, z: -1_000_000, column: card.column, row: card.row, width: card.width, height: card.height) {
-                    CardArtist.draw(card, palette: palette, into: $0)
-                }
-                drawnCard = card
-                exportLayoutForTests()
-            }
-        } else if drawnCard != nil {
-            uploader.remove(id: Self.cardImageID); drawnCard = nil; exportLayoutForTests()
-        }
-
-        // The latest action's result, over the top of the screen for a moment.
-        if let latest = currentToast(now: now, deadlines: &deadlines) {
-            let screen = v.screenRect
-            let rect = CGRect(x: (v.column - 1) * v.cellWidth + screen.x, y: (v.row - 1) * v.cellHeight + screen.y, width: screen.width, height: screen.height)
-            let toast = Toast(text: latest.text, ok: latest.ok).placed(screen: rect, gridWidth: cols * v.cellWidth, cellWidth: v.cellWidth, cellHeight: v.cellHeight)
-            if toast != drawnToast || repaint {
-                let palette = Theme.palette
-                uploader.show(id: Self.toastImageID, z: -999_999, column: toast.column, row: toast.row, width: toast.width, height: toast.height) {
-                    Toast.draw(toast, palette: palette, into: $0)
-                }
-                drawnToast = toast
-                exportLayoutForTests()
-            }
-        } else if drawnToast != nil {
-            uploader.remove(id: Self.toastImageID); drawnToast = nil; exportLayoutForTests()
-        }
-
-        chromeDeadline = deadlines.min()
-        guard output != previousChrome else { return }
-        previousChrome = output
-        writer.write(output)
+        guard wanted != self[keyPath: drawn] || repaint else { return }
+        let palette = Theme.palette, at = place(wanted)
+        uploader.show(id: id, z: z, column: at.column, row: at.row, width: at.width, height: at.height) { draw(wanted, palette, $0) }
+        self[keyPath: drawn] = wanted
+        exportLayoutForTests()
     }
 
     /// The latest action's result, while it is fresh.
