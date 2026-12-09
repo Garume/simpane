@@ -229,6 +229,12 @@ extension Viewer {
             case .lock: button = .init(action: action, symbol: android ? "power" : "lock", label: android ? "Power" : "Lock", dimmed: readOnly)
             case .back: button = .init(action: action, symbol: "chevron.backward", label: "Back", dimmed: readOnly)
             case .reload: button = .init(action: action, symbol: "arrow.clockwise", label: "Reload", dimmed: readOnly)
+            case .fold:
+                // The pose it is in now; a press moves to the next one.
+                let duo = (host as? IOSDevice)?.duo
+                let pose = duo?.pose ?? (duo?.current == .cover ? .closed : .open)
+                let symbol = switch pose { case .closed: "book.closed"; case .book: "book"; case .open: "rectangle.split.2x1" }
+                button = .init(action: action, symbol: symbol, label: pose == .book ? "Half" : pose == .open ? "Open" : "Closed", dimmed: readOnly)
             case .screenshot: button = .init(action: action, symbol: "camera", label: "Shot")
             case .record:
                 if let recording {

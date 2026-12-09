@@ -39,6 +39,7 @@ extension Viewer {
         case .tools: tools == nil ? openTools() : closePanels()
         case .tool(let tool): if let index = toolList().firstIndex(where: { $0.tool == tool }) { tools = index }; runTool(tool)
         case .logs: toggleLogs()
+        case .fold: runTool(.fold)
         case .stats: showStats.toggle(); previousChrome = ""; if !showStats { relayout(clear: true) }
         case .control:
             guard input != nil else { note("Input is not available: \(inputProblem)", ok: false); return }
@@ -401,7 +402,8 @@ extension Viewer {
     func moreActions() -> [(action: Action, name: String, detail: String)] {
         let fitted = abs(zoom - 1) < 0.01
         let head: [(action: Action, name: String, detail: String)] = [(.home, "Home", "⌃B")] + (device.platform == .android ? [(.back, "Back", "esc")] : [])
-        return head + [
+        let fold: [(action: Action, name: String, detail: String)] = host.buttons.contains(.fold) ? [(.fold, "Fold", "")] : []
+        return head + fold + [
             (.lock, device.platform == .ios ? "Lock" : "Power", "⌃L"), (.reload, "Reload app", device.platform == .ios ? "⌘R" : "R R"),
             (.screenshot, "Screenshot", "⌃S"), (.record, recording == nil ? "Record" : "Stop recording", "⌃R"),
             (.zoomIn, "Zoom in", ""), (.zoomOut, "Zoom out", ""), (fitted ? .zoomActual : .zoomFit, fitted ? "Actual size" : "Fit", ""),

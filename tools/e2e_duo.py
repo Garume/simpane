@@ -91,8 +91,12 @@ check("touch works on the landscape inner screen, turned with the picture", touc
 row = fold(); shot("book")
 check("Fold half opens it", "Open flat → Half open" in row, row)
 check("half open still shows the inner screen", wait_for(lambda: not is_cover()), "%.3f" % aspect())
-row = fold()
-check("Fold closes it", "Half open → Closed" in row, row)
+# The side bar's Fold button shows the pose and moves to the next one, without opening Tools.
+labels = [b["label"] for b in t.layout().get("buttons", [])]
+check("the side bar has a Fold button, showing Half", "Half" in labels, labels)
+if "Half" in labels: t.press("Half"); time.sleep(4)
+labels = [b["label"] for b in t.layout().get("buttons", [])]
+check("the side bar's Fold button closes it", "Closed" in labels, labels)
 check("closed again shows the cover screen", wait_for(is_cover), "%.3f" % aspect()); shot("closed-again")
 check("touch works after closing", touch_works(COVER_SEARCH))
 
