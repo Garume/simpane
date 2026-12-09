@@ -78,7 +78,7 @@ When [SimFleet](https://www.npmjs.com/package/simfleet) is running, the header a
 agent sessions hold each device, and Tools can open the device on SimFleet's dashboard or in Simulator.app.
 
 The iPhone Duo (Xcode 27) works too: simpane shows whichever of its two screens is in use, turns the inner
-screen's landscape picture upright, and Tools has **Fold** to close it, open it flat or half open it. A fold made
+screen's landscape picture upright, and a **Fold** button in the side bar (also in Tools) closes it, opens it flat or half opens it. A fold made
 in Device Hub is followed as well.
 
 ### In the viewer
