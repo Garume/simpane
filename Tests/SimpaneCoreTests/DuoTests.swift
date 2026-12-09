@@ -64,6 +64,17 @@ final class DuoTests: XCTestCase {
         }
     }
 
+    // Indigo's edges (1 left, 2 top, 3 bottom, 4 right) are the framebuffer's. A swipe up from the bottom of the
+    // upright inner screen (Landscape Left) starts at the framebuffer's right edge, or iOS takes it for a drag.
+    func testEdgesTurnWithThePicture() {
+        XCTAssertEqual(DuoPanel.framebufferEdge(3, turns: 0), 3)
+        XCTAssertEqual(DuoPanel.framebufferEdge(3, turns: 3), 4)
+        XCTAssertEqual(DuoPanel.framebufferEdge(3, turns: 1), 1)
+        XCTAssertEqual(DuoPanel.framebufferEdge(3, turns: 2), 2)
+        XCTAssertEqual(DuoPanel.framebufferEdge(1, turns: 3), 3)
+        XCTAssertEqual(DuoPanel.framebufferEdge(0, turns: 3), 0)
+    }
+
     func testFoldCyclesThroughThePoses() {
         XCTAssertEqual(FoldPose.closed.next, .open)
         XCTAssertEqual(FoldPose.open.next, .book)

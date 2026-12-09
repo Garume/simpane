@@ -174,11 +174,13 @@ final class IOSInput: DeviceInput, @unchecked Sendable {
     func touch(down: Bool, x: Double, y: Double, edge: UInt32) -> Bool {
         // The picture was stood upright for a Duo screen in landscape; touches go to the framebuffer's own axes.
         // On a Duo, touches go to the screen being shown.
-        var point = (x: x, y: y)
+        // The edge turns too, or a swipe up from the bottom of the landscape inner screen is not a system gesture.
+        var point = (x: x, y: y), edge = edge
         if let duo {
-            let screen = duo.touchPanel
+            let screen = duo.touchPanel, turns = duo.turns(for: screen)
             hid.touchTarget = screen.touchTarget
-            point = DuoPanel.framebufferPoint(x: x, y: y, turns: duo.turns(for: screen))
+            point = DuoPanel.framebufferPoint(x: x, y: y, turns: turns)
+            edge = DuoPanel.framebufferEdge(edge, turns: turns)
         }
         return hid.touch(down: down, x: point.x, y: point.y, edge: edge)
     }
