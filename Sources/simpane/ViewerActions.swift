@@ -4,6 +4,10 @@ import SimpaneCore
 // What the toolbar, the shortcuts and the panels do.
 
 extension Viewer {
+    static let viewOnlyHint = "View only — select Enable control to interact"
+    /// Says why an input was ignored.
+    func noteViewOnly() { note(Self.viewOnlyHint, ok: false) }
+
     func perform(_ action: Action) {
         flash = (action, uptime()); chromeDirty = true
         switch action {
@@ -43,12 +47,12 @@ extension Viewer {
         case .control:
             guard input != nil else { note("Input is not available: \(inputProblem)", ok: false); return }
             viewOnly.toggle(); send(finger.cancel(), at: uptime())
-            note(viewOnly ? "View only — select Enable control to interact" : "Control enabled — click, drag or scroll", ok: true)
+            note(viewOnly ? Self.viewOnlyHint : "Control enabled — click, drag or scroll", ok: true)
         }
     }
 
     func controlAllowed() -> Bool {
-        if readOnly { note("View only — select Enable control to interact", ok: false); return false }
+        if readOnly { noteViewOnly(); return false }
         switch link {
         case .waiting(let message): note(message, ok: false); return false
         case .off: note("\(offText) · ⏎ to \(startWord.lowercased()) it", ok: false); return false
@@ -162,7 +166,7 @@ extension Viewer {
     }
     /// Moves a finished recording to the Desktop.
     func finishRecording(_ finished: ScreenRecording, announce: Bool) {
-        let output = outputURL(device: device.name, kind: "recording", ext: host.movieExtension)
+        let output = outputURL(device: device.name, kind: "recording", ext: "mov")
         do {
             try FileManager.default.moveItem(at: finished.movie, to: output)
             if announce { note("Recording saved to \(output.deletingLastPathComponent().lastPathComponent)", ok: true) }

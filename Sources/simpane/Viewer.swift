@@ -117,7 +117,7 @@ final class Viewer {
     private let postLock = NSLock()
     private var posted: [() -> Void] = []
     private var wakeRead: Int32 = -1, wakeWrite: Int32 = -1
-    private let frameFlag = FrameFlag()
+    let frameFlag = FrameFlag()
     let logFlag = FrameFlag()
     var loggedTerminal = false
 
@@ -480,7 +480,7 @@ final class Viewer {
             case .mouse: handleMouse(event, at: now)
             case .paste(let text):
                 guard !panelOpen else { continue }
-                if readOnly { note("View only — select Enable control to interact", ok: false) } else { typist?.paste(text) }
+                if readOnly { noteViewOnly() } else { typist?.paste(text) }
             case .text(let text): if !panelOpen { type(text) }
             case .key(let key): handleKey(key)
             }
@@ -490,7 +490,7 @@ final class Viewer {
     var panelOpen: Bool { menu != nil || picker != nil || tools != nil || moreIndex != nil }
 
     func type(_ text: String) {
-        guard !readOnly else { note("View only — select Enable control to interact", ok: false); return }
+        guard !readOnly else { noteViewOnly(); return }
         typist?.type(text)
     }
 
@@ -562,7 +562,7 @@ final class Viewer {
         case "return" where link == .off: perform(.boot)
         default:
             guard let usage = HIDKeys.usage(forKey: key) else { return }
-            guard !readOnly else { note("View only — select Enable control to interact", ok: false); return }
+            guard !readOnly else { noteViewOnly(); return }
             typist?.key(usage)
         }
     }
@@ -627,8 +627,6 @@ final class Viewer {
             send(finger.press(x: at.x, y: at.y, now: now), at: now)
         }
     }
-
-    func frameFlagLower() { frameFlag.lower() }
 
     /// What the mouse is over in the header and the side bar.
     func hovered() -> (header: HeaderBar.Part?, sidebar: Sidebar.Part?, card: Int?) {

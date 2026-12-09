@@ -68,7 +68,6 @@ final class AndroidDevice: Device {
     var buttons: [Viewer.Action] { [.home, .back, .lock, .reload] }
     var tools: Set<Viewer.Tool> { [.reload, .devMenu, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed, .fleet] }
     var keyboardLayout: KeyboardLayout? { .us }
-    var movieExtension: String { "mov" }
     var homeNeedsCheck: Bool { false }
     func homeFallback() {}
 
@@ -77,7 +76,6 @@ final class AndroidDevice: Device {
         switch button {
         case .home: input.key(named: "GoHome")
         case .back: input.key(named: "GoBack")
-        case .overview: input.key(named: "AppSwitch")
         case .lock: input.key(named: "Power")
         }
     }

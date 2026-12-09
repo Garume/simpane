@@ -114,7 +114,7 @@ protocol DeviceInput: AnyObject, Sendable {
 // MARK: Device
 
 /// The device's own buttons, beside the screen.
-enum DeviceButton: Sendable { case home, lock, back, overview }
+enum DeviceButton: Sendable { case home, lock, back }
 
 /// A recording in progress. `stop` finishes the file and blocks until it is written.
 protocol ScreenRecording: AnyObject {
@@ -156,8 +156,6 @@ protocol Device: AnyObject {
     func setPermissions(app: String, grant: Bool) throws -> String
     func screenshot(to url: URL) throws
     func startRecording() throws -> ScreenRecording
-    /// The extension recordings get: mov for iOS, mp4 for Android.
-    var movieExtension: String { get }
     func logTail(app: String?) throws -> LogTail
     /// Typing ASCII as key presses needs this layout on the device side; nil means the Mac's own.
     var keyboardLayout: KeyboardLayout? { get }

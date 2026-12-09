@@ -26,14 +26,13 @@ final class IOSDevice: Device {
     var buttons: [Viewer.Action] { [.home, .lock, .reload] }
     var tools: Set<Viewer.Tool> { [.reload, .devMenu, .shake, .statusBar, .dark, .textLarger, .textSmaller, .location, .push, .grant, .resetPermissions, .logs, .scrollSpeed, .fleet, .simulatorApp] }
     var keyboardLayout: KeyboardLayout? { nil }
-    var movieExtension: String { "mov" }
 
     func press(_ button: DeviceButton, input: DeviceInput) {
         guard let hid = (input as? IOSInput)?.hid else { return }
         switch button {
         case .home: hid.pressHomeButton(down: true); hid.pressHomeButton(down: false)
         case .lock: hid.press(.lock, down: true); hid.press(.lock, down: false)
-        case .back, .overview: break
+        case .back: break
         }
     }
     /// Xcode 26 can drop the Home button on Face ID devices; bringing SpringBoard forward is what works there.

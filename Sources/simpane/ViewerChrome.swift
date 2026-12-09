@@ -29,7 +29,7 @@ extension Viewer {
             fps = Double(frames - fpsSample.frames) / (now - fpsSample.at)
             fpsSample = (frames, now)
             // Frames stopped: the next one should wake us again.
-            if fps == 0 { frameFlagLower() }
+            if fps == 0 { frameFlag.lower() }
             if showStats { sampleUsage() }
         }
         if fps > 0 || frames != fpsSample.frames || showStats || recording != nil { deadlines.append(fpsSample.at + 1) }
@@ -85,7 +85,7 @@ extension Viewer {
             case .off:
                 // Nothing is coming: no spinner, and what can be done about it.
                 let start = "⏎ \(startWord)", devices = "⌃P Devices", quit = "⌃] Quit", gap = "   "
-                lines = [[Span(Glyphs.idle, Theme.faint)], [Span(offText, Theme.text)],
+                lines = [[Span("○", Theme.faint)], [Span(offText, Theme.text)],
                          [Span(start, Theme.accent), Span(gap), Span(devices, Theme.muted), Span(gap), Span(quit, Theme.muted)]]
                 let startEnd = start.count, devicesStart = startEnd + gap.count
                 actions[2] = [(0..<startEnd, .boot), (devicesStart..<(devicesStart + devices.count), .menu)]
@@ -196,13 +196,9 @@ extension Viewer {
             }
         }
         if let bar = drawnHeader {
-            for (rect, part) in bar.layout() where part == .device {
-                buttons.append(["label": "Simulator menu", "x": Int(rect.midX), "y": Int(rect.midY)])
-            }
-        }
-        if let bar = drawnHeader {
-            for (rect, part) in bar.layout() where part == .more {
-                buttons.append(["label": "More", "x": Int(rect.midX), "y": Int(rect.midY)])
+            let parts = bar.layout()
+            for (label, wanted) in [("Simulator menu", HeaderBar.Part.device), ("More", .more)] {
+                for (rect, part) in parts where part == wanted { buttons.append(["label": label, "x": Int(rect.midX), "y": Int(rect.midY)]) }
             }
         }
         if let card = drawnCard {
@@ -312,7 +308,7 @@ extension Viewer {
 
     private func drawLogs(_ panel: (column: Int, row: Int, columns: Int, rows: Int)) -> String {
         guard panel.columns >= 12, panel.rows >= 3 else { return "" }
-        let snapshot = logTail?.snapshot ?? (lines: [], version: 0, ended: nil)
+        let snapshot = logTail?.snapshot ?? (lines: [], ended: nil)
         let width = panel.columns, inner = width - 4
         var output = ""
         let close = " ⌃O close "

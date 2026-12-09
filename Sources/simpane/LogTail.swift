@@ -8,7 +8,6 @@ final class LogTail: @unchecked Sendable {
     private let process = Process()
     private var partial = Data()
     private var stored: [Line] = []
-    private var count = 0
     private var ended: String?
     static let capacity = 500
     /// Called on a background queue when lines arrive.
@@ -37,8 +36,8 @@ final class LogTail: @unchecked Sendable {
         try process.run()
     }
 
-    /// The newest lines, oldest first, and a counter that changes whenever lines arrive.
-    var snapshot: (lines: [Line], version: Int, ended: String?) { lock.withLock { (stored, count, ended) } }
+    /// The newest lines, oldest first, and why the stream ended, if it did.
+    var snapshot: (lines: [Line], ended: String?) { lock.withLock { (stored, ended) } }
 
     func stop() {
         lock.withLock { ended = ended ?? "" }
@@ -51,7 +50,7 @@ final class LogTail: @unchecked Sendable {
             while let newline = partial.firstIndex(of: 10) {
                 let line = String(decoding: partial[partial.startIndex..<newline], as: UTF8.self)
                 partial.removeSubrange(partial.startIndex...newline)
-                if let parsed = parseLine(line) { stored.append(parsed); count += 1 }
+                if let parsed = parseLine(line) { stored.append(parsed) }
             }
             if stored.count > Self.capacity { stored.removeFirst(stored.count - Self.capacity) }
         }
