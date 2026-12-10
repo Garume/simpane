@@ -256,11 +256,14 @@ final class Viewer {
 
     // MARK: Simulator
 
+    static let duoNotice = "iPhone Duo support is experimental (--no-duo turns it off)"
+
     func attach(_ info: DeviceInfo) {
         detach()
         device = info
         host = info.open()
         link = .connecting("Connecting to the \(info.platform.deviceWord)")
+        if (host as? IOSDevice)?.duo != nil { note(Self.duoNotice, ok: true) }
         bootRequested = nil; powerCheckedAt = 0
         firstFrameShown = false; fps = 0; fpsSample = (0, uptime()); frameTurn = 0; screenPixels = nil
         let source = host.makeScreen()

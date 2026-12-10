@@ -69,7 +69,7 @@ simpane はデバイスを作成しません。Xcode や `xcrun simctl boot`、A
 [SimFleet](https://www.npmjs.com/package/simfleet) が動いていれば、ヘッダーと `⌃P` の一覧に、各デバイスを使っている
 エージェントのセッションが表示されます。Tools からは、そのデバイスを SimFleet のダッシュボードや Simulator.app で開けます。
 
-iPhone Duo（Xcode 27）にも対応しています。2つある画面のうち使われている方を映し、内画面の横向きの画面は正しい向きに直して表示します。サイドバーの **Fold** ボタン（Tools にもあります）で、閉じる・開く・半分開くを切り替えられます。Device Hub で折りたたんだ場合も追従します。
+iPhone Duo（Xcode 27）にも対応しています。2つある画面のうち使われている方を映し、内画面の横向きの画面は正しい向きに直して表示します。サイドバーの **Fold** ボタン（Tools にもあります）で、閉じる・開く・半分開くを切り替えられます。Device Hub で折りたたんだ場合も追従します。Duo 対応は**実験機能**です。不具合があれば [Issue](https://github.com/Garume/simpane/issues) で教えてください。`--no-duo` で無効にできます。
 
 ### ビューアの操作
 

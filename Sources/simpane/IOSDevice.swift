@@ -12,10 +12,12 @@ final class IOSDevice: Device {
 
     /// An iPhone Duo's hinge and screens; nil for every other device.
     let duo: DuoController?
+    /// iPhone Duo support is experimental; `--no-duo` turns it off for the whole run, and a Duo is then shown like any iPhone.
+    static let duoSupport = Locked(true)
 
     init(_ info: DeviceInfo) {
         self.info = info
-        duo = DuoPanel.isDuo(deviceType: info.deviceType) || DuoPanel.isDuo(deviceType: info.name) ? DuoController(udid: info.id) : nil
+        duo = Self.duoSupport.get() && (DuoPanel.isDuo(deviceType: info.deviceType) || DuoPanel.isDuo(deviceType: info.name)) ? DuoController(udid: info.id) : nil
     }
 
     func makeScreen() -> ScreenFeed { IOSScreen(udid: udid, duo: duo) }
