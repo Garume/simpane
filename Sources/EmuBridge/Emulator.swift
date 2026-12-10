@@ -294,10 +294,6 @@ public final class EmulatorClient: @unchecked Sendable {
         try Self.parseImage(call("getScreenshot", Self.imageFormat(rgba: !png, mmap: nil), timeout: 20))
     }
 
-    public func screenshotRaw(handle: String?, width: Int = 0, height: Int = 0) throws -> Frame {
-        try Self.parseImage(call("getScreenshot", Self.imageFormat(rgba: true, mmap: handle, width: width, height: height), timeout: 20))
-    }
-
     /// Frames as the emulator draws them, written into the file at `handle` (a file:// URL) when given.
     public func streamScreen(mmap handle: String?, width: Int = 0, height: Int = 0, onFrame: @escaping @Sendable (Frame) -> Void, onEnd: @escaping @Sendable (Error?) -> Void) throws -> GRPCChannel.Call {
         try channel.serverStream(Self.service + "streamScreenshot", Self.imageFormat(rgba: true, mmap: handle, width: width, height: height), onMessage: { data in

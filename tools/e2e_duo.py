@@ -69,6 +69,16 @@ def wait_for(condition, seconds=15):
         if condition(): return True
         time.sleep(0.5)
     return condition()
+def wait_settled(condition, seconds=15, settle=2):
+    """Like wait_for, but the condition must hold for `settle` seconds: while the Duo switches screens, a frame
+    of the right shape can pass by before the picture settles."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if wait_for(condition, max(0.5, end - time.time())):
+            since = time.time()
+            while condition() and time.time() - since < settle: time.sleep(0.25)
+            if condition(): return True
+    return condition()
 def pose():
     open_tools(); row = fold_row(); t.send(b"\x1b"); time.sleep(0.5)
     return row.split("Fold", 1)[-1].split("→")[0].strip()
@@ -77,7 +87,7 @@ def pose():
 for _ in range(4):
     if pose() == "Closed" and wait_for(is_cover, 6): break
     fold(); time.sleep(2)
-wait_for(is_cover); closed_aspect = aspect(); shot("closed")
+wait_settled(is_cover); closed_aspect = aspect(); shot("closed")
 check("closed shows the cover screen", is_cover(), "%.3f" % closed_aspect)
 check("touch works on the cover screen", touch_works(COVER_SEARCH))
 

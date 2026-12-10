@@ -40,14 +40,13 @@ final class IOSDevice: Device {
         return tools
     }
     var keyboardLayout: KeyboardLayout? { nil }
-    var movieExtension: String { "mov" }
 
     func press(_ button: DeviceButton, input: DeviceInput) {
         guard let hid = (input as? IOSInput)?.hid else { return }
         switch button {
         case .home: hid.pressHomeButton(down: true); hid.pressHomeButton(down: false)
         case .lock: hid.press(.lock, down: true); hid.press(.lock, down: false)
-        case .back, .overview: break
+        case .back: break
         }
     }
     /// Xcode 26 can drop the Home button on Face ID devices; bringing SpringBoard forward is what works there.
@@ -98,7 +97,7 @@ final class IOSDevice: Device {
     private var displayArgument: [String] { duo.map { ["--display=\($0.current.simctlDisplay)"] } ?? [] }
     func screenshot(to url: URL) throws { try Shell.simctl(["io", udid, "screenshot", "--type=png"] + displayArgument + [url.path], timeout: 20) }
     func startRecording() throws -> ScreenRecording {
-        try Recording(udid: udid, movie: FileManager.default.temporaryDirectory.appendingPathComponent("simpane-\(UUID().uuidString).mov"), options: displayArgument)
+        try IOSRecording(udid: udid, movie: FileManager.default.temporaryDirectory.appendingPathComponent("simpane-\(UUID().uuidString).mov"), options: displayArgument)
     }
 
     func logTail(app: String?) throws -> LogTail {
@@ -112,7 +111,7 @@ final class IOSDevice: Device {
             }
             arguments += ["--predicate", predicate]
         }
-        return try LogTail(executable: "/usr/bin/xcrun", arguments: arguments, parse: LogTail.parseAppleLog)
+        return try LogTail(executable: "/usr/bin/xcrun", arguments: arguments, parse: LogLine.parseAppleLog)
     }
 }
 

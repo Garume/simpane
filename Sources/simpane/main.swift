@@ -189,7 +189,7 @@ func runRecord(_ arguments: [String]) {
     guard device.isBooted else { fail("\(device.name) is not running. Start it first.") }
     var duration: Double?
     if let value = options["duration"] { guard let seconds = Double(value), seconds > 0 else { fail("--duration must be a positive number of seconds") }; duration = seconds }
-    do { try Recording.run(device: device.open(), duration: duration, output: URL(fileURLWithPath: output)) } catch { fail("\(error)") }
+    do { try RecordCommand.run(device: device.open(), duration: duration, output: URL(fileURLWithPath: output)) } catch { fail("\(error)") }
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
