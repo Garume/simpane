@@ -5,10 +5,10 @@ import SimpaneCore
 final class Viewer {
     /// The screen's connection. `off` is a device that is shut down: nothing comes back until someone starts it.
     enum Link: Equatable { case connecting(String), live, waiting(String), off }
-    enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed, fleet, simulatorApp }
+    enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed, fleet, simulatorApp, fold }
     enum Action: Equatable {
         case menu, select(String), zoomOut, zoomFit, zoomActual, zoomIn, home, lock, screenshot, record, appearance, control
-        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back, boot
+        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back, boot, fold
     }
     struct Hit { let row: Int; let columns: ClosedRange<Int>; let action: Action }
     struct Activity { let at: Double; let text: String; let ok: Bool }
@@ -29,6 +29,8 @@ final class Viewer {
     var typist: Typist?
     /// Quarter turns of the screen from portrait (Android in landscape), from the latest frame.
     var frameTurn = 0
+    /// The screen's size in pixels when it is not the device's own (the iPhone Duo's inner screen), portrait.
+    var screenPixels: (width: Int, height: Int)?
     let touchClock = TouchClock()
     var link: Link
     var viewOnly: Bool

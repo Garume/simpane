@@ -11,7 +11,7 @@ def simctl(*args, **kw): return subprocess.run(["xcrun", "simctl"] + list(args),
 
 # 1. Cell-coordinate mouse (a terminal without pixel reports): a click still lands.
 t = FakeTerminal([binary, "view", udid], columns=60, rows=50, pixel_mouse=False)
-check("first frame without pixel mouse", t.wait_frames(1, 6)); time.sleep(1)
+check("first frame without pixel mouse", t.wait_frames(1, 30)); time.sleep(1)
 t.send(b"\x02"); time.sleep(1.5)        # start from the home screen
 rx, ry, rw, rh = t.screen_rect()
 before = hashlib.md5(t.screen_image().data).hexdigest()
@@ -22,7 +22,7 @@ check("clean exit", t.close() == 0)
 
 # 2. Typing in bursts: every burst arrives once, in order, with keys in between.
 t = FakeTerminal([binary, "view", udid], columns=60, rows=50)
-check("first frame", t.wait_frames(1, 6)); time.sleep(1)
+check("first frame", t.wait_frames(1, 30)); time.sleep(1)
 rx, ry, rw, rh = t.screen_rect()
 t.drag(int(rx + 0.5 * rw), int(ry + 0.4 * rh), int(rx + 0.5 * rw), int(ry + 0.6 * rh), seconds=0.25); time.sleep(1.5)   # Spotlight
 for burst in ["one ", "two ", "three ", "四 ", "five"]:

@@ -77,6 +77,11 @@ back by itself.
 When [SimFleet](https://www.npmjs.com/package/simfleet) is running, the header and the `⌃P` list show which
 agent sessions hold each device, and Tools can open the device on SimFleet's dashboard or in Simulator.app.
 
+The iPhone Duo (Xcode 27) works too: simpane shows whichever of its two screens is in use, turns the inner
+screen's landscape picture upright, and a **Fold** button in the side bar (also in Tools) closes it, opens it flat or half opens it. A fold made
+in Device Hub is followed as well. Duo support is **experimental**: please [report problems](https://github.com/Garume/simpane/issues),
+and `--no-duo` turns it off.
+
 ### In the viewer
 
 Click, drag and scroll on the phone. Drag up from the bottom edge to go home. With the phone
@@ -101,7 +106,7 @@ header's ⋯ button lists the same actions.
 | `⌃B` / `⌃L` | Home / Lock (Power on Android) |
 | `esc` | Back (Android) |
 | `⌃S` / `⌃R` | Screenshot / start or stop recording (saved to the Desktop) |
-| `⌃T` | Tools: reload (⌘R), developer menu (⌘D), shake, clean status bar, dark mode, text size, location, scroll speed, open in SimFleet or Simulator.app |
+| `⌃T` | Tools: reload (⌘R), developer menu (⌘D), shake, clean status bar, dark mode, text size, location, scroll speed, fold (iPhone Duo), open in SimFleet or Simulator.app |
 | `⌃O` | Logs, beside or below the phone |
 | `⌃F` | Frame colour |
 | `⌃G` | Focus mode: hide the header and side bar |
@@ -194,6 +199,8 @@ swift test                  # unit tests; no simulator needed
 tools/e2e.sh                # end-to-end suites against a throwaway simulator
 python3 tools/e2e_android.py .build/debug/simpane AVD OUT   # against a running emulator
 python3 tools/e2e_power.py .build/debug/simpane android:AVD OUT   # starting and stopping a throwaway emulator
+python3 tools/e2e_duo.py .build/debug/simpane UDID          # against a booted iPhone Duo (Xcode 27)
+(cd e2e && npm ci) && tools/e2ecom.sh   # e2e.com checks in Settings, against a throwaway simulator
 cd site && npm install && npm run dev   # the documentation site
 ```
 
@@ -201,7 +208,13 @@ cd site && npm install && npm run dev   # the documentation site
 Ghostty's part (`tools/fake_terminal.py`), and deletes the simulator afterwards. The suites send
 real touches and keys, so never point them at a simulator you are using. `tools/e2e_android.py`
 does the same against an emulator that is already running; start it with `-read-only` so nothing
-it changes is kept.
+it changes is kept. On Xcode 27, `tools/e2e.sh` also creates a throwaway iPhone Duo and runs the
+fold suite on it.
+
+`tools/e2ecom.sh` checks the other side with [e2e](https://e2e.com): simpane taps, types and
+scrolls in Settings (through `tools/drive.py`), and e2e reads the result from the simulator's
+accessibility tree. It uses locators and `expect` only, with no AI model, and turns e2e's telemetry
+off. It needs Node 22.22.3+ or 24.8+.
 
 | Module | Contents |
 | --- | --- |

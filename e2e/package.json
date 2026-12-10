@@ -1,0 +1,16 @@
+{
+  "name": "simpane-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Checks with e2e.com that what simpane sends reaches the simulator. No AI model: locators and expect only.",
+  "scripts": {
+    "test": "E2E_TELEMETRY_DISABLED=1 e2e run --target ios"
+  },
+  "devDependencies": {
+    "@e2e-dev/mobile": "0.13.1",
+    "e2e": "0.26.1"
+  },
+  "engines": {
+    "node": "^22.22.3 || >=24.8.0"
+  }
+}

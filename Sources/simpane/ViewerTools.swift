@@ -35,6 +35,10 @@ extension Viewer {
         list.append(ToolRow(tool: .fleet, name: "Open in SimFleet",
                             detail: fleetAgents == nil ? "not running" : held.isEmpty ? "no agent" : held.map(\.label).joined(separator: ", "),
                             enabled: fleetAgents != nil))
+        if let duo = (host as? IOSDevice)?.duo {
+            let now = duo.pose ?? (duo.current == .cover ? .closed : .open)
+            list.append(ToolRow(tool: .fold, name: "Fold", detail: "\(now.displayName) → \(now.next.displayName)", enabled: canChange))
+        }
         list.append(ToolRow(tool: .simulatorApp, name: "Open in Simulator.app", detail: fleetAgents == nil ? "" : "via SimFleet", enabled: true))
         return list.filter { offered.contains($0.tool) }
     }
@@ -94,6 +98,11 @@ extension Viewer {
                 try host.clearLocation(); return host.platform == .ios ? "Location cleared" : "Location back to the emulator's default"
             case .push: return try host.sendTestNotification(app: app)
             case .grant, .resetPermissions: return try host.setPermissions(app: app ?? "", grant: tool == .grant)
+            case .fold:
+                guard let duo = (host as? IOSDevice)?.duo else { return "" }
+                let next = (duo.pose ?? (duo.current == .cover ? .closed : .open)).next
+                try duo.fold(to: next)
+                return "Fold: \(next.displayName)"
             case .dark, .logs, .reload, .scrollSpeed, .fleet, .simulatorApp: return ""
             }
         }) { [weak self] result in

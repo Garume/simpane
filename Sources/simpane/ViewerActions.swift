@@ -43,6 +43,7 @@ extension Viewer {
         case .tools: tools == nil ? openTools() : closePanels()
         case .tool(let tool): if let index = toolList().firstIndex(where: { $0.tool == tool }) { tools = index }; runTool(tool)
         case .logs: toggleLogs()
+        case .fold: runTool(.fold)
         case .stats: showStats.toggle(); previousChrome = ""; if !showStats { relayout(clear: true) }
         case .control:
             guard input != nil else { note("Input is not available: \(inputProblem)", ok: false); return }

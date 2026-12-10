@@ -5,13 +5,16 @@ import SimpaneCore
 extension Viewer {
     // MARK: Simulator
 
+    static let duoNotice = "iPhone Duo support is experimental (--no-duo turns it off)"
+
     func attach(_ info: DeviceInfo) {
         detach()
         device = info
         host = info.open()
         link = .connecting("Connecting to the \(info.platform.deviceWord)")
+        if (host as? IOSDevice)?.duo != nil { note(Self.duoNotice, ok: true) }
         bootRequested = nil; powerCheckedAt = 0
-        firstFrameShown = false; fps = 0; fpsSample = (0, uptime()); frameTurn = 0
+        firstFrameShown = false; fps = 0; fpsSample = (0, uptime()); frameTurn = 0; screenPixels = nil
         let source = host.makeScreen()
         switch host.makeInput() {
         case .success(let made):
@@ -40,8 +43,16 @@ extension Viewer {
         // Wake the UI for the first frame and whenever frames start flowing again, not for every frame.
         renderer.onFrame = { [weak self] in if flag.raise() { self?.post { self?.chromeDirty = true } } }
         // A screen that turns (Android in landscape) needs the phone drawn the other way round.
-        let shape = Locked<Int?>(nil), android = source as? AndroidScreen
+        let shape = Locked<Int?>(nil), size = Locked<[Int]?>(nil), android = source as? AndroidScreen
         renderer.onFrameSize = { [weak self, weak android] width, height in
+            // A device with a second screen (the iPhone Duo) shows one of another size.
+            if android == nil, info.pixelWidth > 0 {
+                let sorted = [width, height].sorted(), own = [info.pixelWidth, info.pixelHeight].sorted()
+                let other: [Int]? = sorted == own ? nil : sorted
+                if size.update({ previous in defer { previous = other }; return previous != other }) {
+                    self?.post { self?.screenSizeChanged(other.map { ($0[0], $0[1]) }) }
+                }
+            }
             // The emulator says which way it is turned; otherwise only the frame's shape tells.
             var turn = android?.current?.rotation ?? 0
             if android == nil, (width > height) != (info.pixelWidth > info.pixelHeight), info.pixelWidth > 0 { turn = 1 }
@@ -59,6 +70,13 @@ extension Viewer {
         source?.stop(); source = nil
         renderer?.stop(); renderer = nil
         input = nil; typist = nil
+    }
+
+    /// The device switched screens (the iPhone Duo folding or unfolding).
+    func screenSizeChanged(_ pixels: (width: Int, height: Int)?) {
+        guard pixels.map({ [$0.width, $0.height] }) != screenPixels.map({ [$0.width, $0.height] }) else { return }
+        screenPixels = pixels
+        relayout(clear: true)
     }
 
     /// The screen turned between portrait and landscape.

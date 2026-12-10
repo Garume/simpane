@@ -6,10 +6,10 @@ final class IOSRecording: ScreenRecording {
     let movie: URL
     private let process = Process()
 
-    init(udid: String, movie: URL) throws {
+    init(udid: String, movie: URL, options: [String] = []) throws {
         self.movie = movie
         process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264", "--force", movie.path]
+        process.arguments = ["simctl", "io", udid, "recordVideo", "--codec=h264", "--force"] + options + [movie.path]
         process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         try process.run()
     }

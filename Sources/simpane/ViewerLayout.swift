@@ -39,6 +39,7 @@ extension Viewer {
         }
         let scale = device.scale > 0 ? device.scale : device.platform == .ios ? 3 : 2.625
         var pixels = device.pixelWidth > 0 ? (Double(device.pixelWidth), Double(device.pixelHeight)) : device.platform == .ios ? (1206.0, 2622.0) : (1080.0, 2400.0)
+        if let screenPixels { pixels = (Double(screenPixels.width), Double(screenPixels.height)) }
         // A turned screen: the same device on its side.
         if frameTurn % 2 == 1 { pixels = (pixels.1, pixels.0) }
         let frame = DeviceFrame(screenWidth: pixels.0 / scale, screenHeight: pixels.1 / scale, finish: finish, style: device.platform == .ios ? .iPhone : .pixel, turn: frameTurn)
