@@ -35,6 +35,7 @@ View options:
   --scroll-gain X              Wheel and trackpad scroll speed (default 1; also in ⌃T Tools, where it is remembered).
   --no-color-convert           Pass wide-gamut colours through unconverted (slightly faster, slightly oversaturated).
   --stats                      Log timing every 5 s to ~/Library/Logs/simpane/.
+  --no-duo                     Turn off iPhone Duo support (experimental): show a Duo like any iPhone.
 
 Keys: ⌃] quit · ⌃P devices · ⌃B home · ⌃L lock (power) · ⌃S screenshot · ⌃R record
       ⌃F frame · ⌃T tools · ⌃O logs · ⌃G focus · ⌃N timing · ⌃Space device keyboard
@@ -86,7 +87,7 @@ func resolve(_ name: String?) -> DeviceInfo {
 }
 
 func runView(_ arguments: [String]) {
-    let (positional, options) = parse(arguments, flags: ["read-only", "focus", "stats", "no-color-convert"])
+    let (positional, options) = parse(arguments, flags: ["read-only", "focus", "stats", "no-color-convert", "no-duo"])
     let device = resolve(positional.first)
     // A device that is off opens too: the viewer says so and starts it on ⏎.
     if let direction = options["split"] {
@@ -100,6 +101,7 @@ func runView(_ arguments: [String]) {
     view.focus = options["focus"] != nil
     view.stats = options["stats"] != nil
     view.convertColor = options["no-color-convert"] == nil
+    if options["no-duo"] != nil { IOSDevice.duoSupport.set(false) }
     view.app = options["app"]
     if let name = options["frame"] { guard let finish = FrameFinish(named: name) else { fail("--frame must be one of: \(FrameFinish.allCases.map(\.rawValue).joined(separator: ", "))") }; view.frame = finish }
     if let value = options["max-fps"] { guard let fps = Double(value), fps >= 1 else { fail("--max-fps must be a number, 1 or more") }; view.maxFPS = fps }
