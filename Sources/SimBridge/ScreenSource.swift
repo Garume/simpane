@@ -31,6 +31,8 @@ public final class ScreenSource: @unchecked Sendable {
     private var resolvedAt = DispatchTime(uptimeNanoseconds: 0)
     private var recheckGeneration: UInt64 = 0
     private var expected: (width: Int, height: Int)?
+    /// A display to show over the native one, for a device with more than one (the iPhone Duo).
+    private var preferred: (width: Int, height: Int)?
     private var running = false, connected = false, retryScheduled = false
     /// Failed attempts since the last connection. A shut down simulator is retried less often:
     /// its boot arrives as a device notification anyway.
@@ -63,6 +65,18 @@ public final class ScreenSource: @unchecked Sendable {
                 }
             }
             notificationID = nil
+        }
+    }
+
+    /// Shows the display of this size (either way round) when it is live, over the device's
+    /// native one. The iPhone Duo has two: the cover screen and the larger inner one.
+    public func prefer(width: Int, height: Int) {
+        queue.async { [self] in
+            preferred = (width, height)
+            guard connected else { return }
+            resolveSurface()
+            lastStamp = nil
+            noteIfChanged()
         }
     }
 
@@ -160,7 +174,7 @@ public final class ScreenSource: @unchecked Sendable {
         notificationID = unsafeBitCast(device.method(for: sel), to: Register.self)(device, sel, queue, handler as AnyObject)
     }
 
-    /// Picks the display that matches the device's native size, else the largest live one.
+    /// Picks the preferred display, else the one that matches the device's native size, else the largest live one.
     /// Each `framebufferSurface` read is an XPC round trip, so the result is cached.
     private func resolveSurface() {
         let selector = NSSelectorFromString("framebufferSurface")
@@ -170,9 +184,11 @@ public final class ScreenSource: @unchecked Sendable {
             let candidate = unsafeBitCast(object, to: IOSurface.self)
             let w = IOSurfaceGetWidth(candidate), h = IOSurfaceGetHeight(candidate)
             guard w > 0, h > 0 else { continue }
-            let native = expected.map { ($0.width == w && $0.height == h) || ($0.width == h && $0.height == w) } ?? false
-            // A native-size display always wins; among the rest, the largest.
-            let score = native ? Int.max : w * h
+            func matches(_ size: (width: Int, height: Int)?) -> Bool {
+                size.map { ($0.width == w && $0.height == h) || ($0.width == h && $0.height == w) } ?? false
+            }
+            // The preferred display wins, then a native-size one; among the rest, the largest.
+            let score = matches(preferred) ? Int.max : matches(expected) ? Int.max - 1 : w * h
             if score > bestScore { best = candidate; bestScore = score }
         }
         resolvedAt = .now()

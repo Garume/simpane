@@ -25,6 +25,7 @@ final class ColorTagTests: XCTestCase {
 
     func testNoTagOrAnUnreadableOneIsSRGB() {
         XCTAssertEqual(name(nil), CGColorSpace.sRGB as String)
-        XCTAssertEqual(name("not a colour space"), CGColorSpace.sRGB as String)
+        XCTAssertEqual(name("not a colour space"), CGColorSpace.sRGB as String)   // crashed CoreGraphics on macOS 27
+        XCTAssertEqual(name([1, 2, 3]), CGColorSpace.sRGB as String)
     }
 }

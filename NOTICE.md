@@ -38,8 +38,10 @@ including the re-check after an early callback (`Sources/SimBridge/ScreenSource.
 `FrameCapture.swift`, `FramebufferSurfaceSelector.swift` and `SeedRecheckSchedule.swift`); how to
 send touches, keys and buttons (`Sources/SimBridge/SimHID.swift`, from `HIDInjector.swift`); how
 to load the private frameworks (`Sources/SimBridge/SimRuntime.swift`, from `SimFrameworks.swift`
-and `Xcode.swift`); and turning wheel steps into a continuous drag
-(`Sources/SimpaneCore/Touch.swift`). The code was rewritten for simpane's threading and trimmed
+and `Xcode.swift`); turning wheel steps into a continuous drag
+(`Sources/SimpaneCore/Touch.swift`); and the iPhone Duo: its panels and digitizers, SpringBoard's panel
+log, and the in-simulator helper that sends the hinge angle (`Sources/SimpaneCore/Duo.swift` and
+`Sources/simpane/Duo.swift`, from `DevicePose.swift`, `duo-state.ts` and `SimDuoHID/main.m`, serve-sim 0.1.49). The code was rewritten for simpane's threading and trimmed
 to what a terminal viewer needs.
 
 ## idb — MIT

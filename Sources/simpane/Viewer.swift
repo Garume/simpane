@@ -28,10 +28,10 @@ final class TouchClock: @unchecked Sendable {
 final class Viewer {
     /// The screen's connection. `off` is a device that is shut down: nothing comes back until someone starts it.
     enum Link: Equatable { case connecting(String), live, waiting(String), off }
-    enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed, fleet, simulatorApp }
+    enum Tool: Equatable { case statusBar, dark, textLarger, textSmaller, location, reload, devMenu, shake, push, grant, resetPermissions, logs, scrollSpeed, fleet, simulatorApp, fold }
     enum Action: Equatable {
         case menu, select(String), zoomOut, zoomFit, zoomActual, zoomIn, home, lock, screenshot, record, appearance, control
-        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back, boot
+        case frames, pickFrame(FrameFinish), tools, tool(Tool), logs, stats, reload, zoomToggle, sidebar, more, back, boot, fold
     }
     struct Hit { let row: Int; let columns: ClosedRange<Int>; let action: Action }
     struct Activity { let at: Double; let text: String; let ok: Bool }
@@ -52,6 +52,8 @@ final class Viewer {
     var typist: Typist?
     /// Quarter turns of the screen from portrait (Android in landscape), from the latest frame.
     var frameTurn = 0
+    /// The screen's size in pixels when it is not the device's own (the iPhone Duo's inner screen), portrait.
+    var screenPixels: (width: Int, height: Int)?
     let touchClock = TouchClock()
     var link: Link
     var viewOnly: Bool
@@ -254,13 +256,16 @@ final class Viewer {
 
     // MARK: Simulator
 
+    static let duoNotice = "iPhone Duo support is experimental (--no-duo turns it off)"
+
     func attach(_ info: DeviceInfo) {
         detach()
         device = info
         host = info.open()
         link = .connecting("Connecting to the \(info.platform.deviceWord)")
+        if (host as? IOSDevice)?.duo != nil { note(Self.duoNotice, ok: true) }
         bootRequested = nil; powerCheckedAt = 0
-        firstFrameShown = false; fps = 0; fpsSample = (0, uptime()); frameTurn = 0
+        firstFrameShown = false; fps = 0; fpsSample = (0, uptime()); frameTurn = 0; screenPixels = nil
         let source = host.makeScreen()
         switch host.makeInput() {
         case .success(let made):
@@ -289,8 +294,16 @@ final class Viewer {
         // Wake the UI for the first frame and whenever frames start flowing again, not for every frame.
         renderer.onFrame = { [weak self] in if flag.raise() { self?.post { self?.chromeDirty = true } } }
         // A screen that turns (Android in landscape) needs the phone drawn the other way round.
-        let shape = Locked<Int?>(nil), android = source as? AndroidScreen
+        let shape = Locked<Int?>(nil), size = Locked<[Int]?>(nil), android = source as? AndroidScreen
         renderer.onFrameSize = { [weak self, weak android] width, height in
+            // A device with a second screen (the iPhone Duo) shows one of another size.
+            if android == nil, info.pixelWidth > 0 {
+                let sorted = [width, height].sorted(), own = [info.pixelWidth, info.pixelHeight].sorted()
+                let other: [Int]? = sorted == own ? nil : sorted
+                if size.update({ previous in defer { previous = other }; return previous != other }) {
+                    self?.post { self?.screenSizeChanged(other.map { ($0[0], $0[1]) }) }
+                }
+            }
             // The emulator says which way it is turned; otherwise only the frame's shape tells.
             var turn = android?.current?.rotation ?? 0
             if android == nil, (width > height) != (info.pixelWidth > info.pixelHeight), info.pixelWidth > 0 { turn = 1 }
@@ -308,6 +321,13 @@ final class Viewer {
         source?.stop(); source = nil
         renderer?.stop(); renderer = nil
         input = nil; typist = nil
+    }
+
+    /// The device switched screens (the iPhone Duo folding or unfolding).
+    func screenSizeChanged(_ pixels: (width: Int, height: Int)?) {
+        guard pixels.map({ [$0.width, $0.height] }) != screenPixels.map({ [$0.width, $0.height] }) else { return }
+        screenPixels = pixels
+        relayout(clear: true)
     }
 
     /// The screen turned between portrait and landscape.
@@ -398,6 +418,7 @@ final class Viewer {
         }
         let scale = device.scale > 0 ? device.scale : device.platform == .ios ? 3 : 2.625
         var pixels = device.pixelWidth > 0 ? (Double(device.pixelWidth), Double(device.pixelHeight)) : device.platform == .ios ? (1206.0, 2622.0) : (1080.0, 2400.0)
+        if let screenPixels { pixels = (Double(screenPixels.width), Double(screenPixels.height)) }
         // A turned screen: the same device on its side.
         if frameTurn % 2 == 1 { pixels = (pixels.1, pixels.0) }
         let frame = DeviceFrame(screenWidth: pixels.0 / scale, screenHeight: pixels.1 / scale, finish: finish, style: device.platform == .ios ? .iPhone : .pixel, turn: frameTurn)
