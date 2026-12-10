@@ -3,7 +3,7 @@ import EmuBridge
 import SimBridge
 import SimpaneCore
 
-let version = "0.2.1"
+let version = "0.2.2"
 
 let usage = """
 simpane \(version) — an iOS Simulator or Android emulator in a Ghostty pane.
