@@ -200,6 +200,7 @@ tools/e2e.sh                # end-to-end suites against a throwaway simulator
 python3 tools/e2e_android.py .build/debug/simpane AVD OUT   # against a running emulator
 python3 tools/e2e_power.py .build/debug/simpane android:AVD OUT   # starting and stopping a throwaway emulator
 python3 tools/e2e_duo.py .build/debug/simpane UDID          # against a booted iPhone Duo (Xcode 27)
+(cd e2e && npm ci) && tools/e2ecom.sh   # e2e.com checks in Settings, against a throwaway simulator
 cd site && npm install && npm run dev   # the documentation site
 ```
 
@@ -209,6 +210,11 @@ real touches and keys, so never point them at a simulator you are using. `tools/
 does the same against an emulator that is already running; start it with `-read-only` so nothing
 it changes is kept. On Xcode 27, `tools/e2e.sh` also creates a throwaway iPhone Duo and runs the
 fold suite on it.
+
+`tools/e2ecom.sh` checks the other side with [e2e](https://e2e.com): simpane taps, types and
+scrolls in Settings (through `tools/drive.py`), and e2e reads the result from the simulator's
+accessibility tree. It uses locators and `expect` only, with no AI model, and turns e2e's telemetry
+off. It needs Node 22.22.3+ or 24.8+.
 
 | Module | Contents |
 | --- | --- |
